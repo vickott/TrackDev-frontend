@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listarModulos, crearModulo, actualizarModulo, eliminarModulo } from '../api/modulos'
 import { listarTareas, crearTarea, actualizarTarea, eliminarTarea } from '../api/tareas'
+import { listarUsuarios } from '../api/usuarios'
 import EstimacionTarea from './EstimacionTarea'
 
 const ESTADOS_TAREA = ['PENDIENTE', 'EN_CURSO', 'FINALIZADA']
@@ -10,11 +11,12 @@ const COLOR_ESTADO_TAREA = {
   FINALIZADA: 'bg-success',
 }
 const formModuloVacio = { nombre: '', descripcion: '' }
-const formTareaVacio = { nombre: '', descripcion: '', estado: 'PENDIENTE' }
+const formTareaVacio = { nombre: '', descripcion: '', estado: 'PENDIENTE', usuarioAsignadoId: '' }
 
 function ModulosYTareas({ proyectoId }) {
   const [modulos, setModulos] = useState([])
   const [tareasPorModulo, setTareasPorModulo] = useState({}) // { idDelModulo: [tareas] }
+  const [operadores, setOperadores] = useState([])
   const [error, setError] = useState('')
 
   // Formulario de módulo
@@ -46,6 +48,10 @@ function ModulosYTareas({ proyectoId }) {
 
   useEffect(() => {
     cargarTodo()
+    // Operadores activos, para el desplegable "Asignada a"
+    listarUsuarios()
+      .then((lista) => setOperadores(lista.filter((u) => u.rol === 'OPERADOR' && u.activo)))
+      .catch(() => setError('No se pudieron cargar los operadores'))
   }, [proyectoId])
 
   // ---------- Módulos ----------
@@ -97,7 +103,12 @@ function ModulosYTareas({ proyectoId }) {
   function editarTarea(moduloId, tarea) {
     setModuloDeLaTarea(moduloId)
     setEditandoTareaId(tarea.id)
-    setFormTarea({ nombre: tarea.nombre, descripcion: tarea.descripcion || '', estado: tarea.estado })
+    setFormTarea({
+      nombre: tarea.nombre,
+      descripcion: tarea.descripcion || '',
+      estado: tarea.estado,
+      usuarioAsignadoId: tarea.asignadoA?.id || '',
+    })
   }
 
   function cerrarFormTarea() {
@@ -114,6 +125,8 @@ function ModulosYTareas({ proyectoId }) {
       nombre: formTarea.nombre.trim(),
       descripcion: formTarea.descripcion.trim() || null,
       estado: formTarea.estado,
+      // Siempre se manda: si va vacío, el back deja la tarea sin asignar
+      usuarioAsignadoId: formTarea.usuarioAsignadoId === '' ? null : Number(formTarea.usuarioAsignadoId),
     }
     try {
       if (editandoTareaId) {
@@ -155,7 +168,7 @@ function ModulosYTareas({ proyectoId }) {
               <strong>{m.nombre}</strong>
               {m.descripcion && <span className="text-muted small ms-2">{m.descripcion}</span>}
             </div>
-            <div>
+            <div className="text-nowrap">
               <button className="btn btn-sm btn-primary" onClick={() => abrirNuevaTarea(m.id)}>
                 <i className="bi bi-plus-lg me-1"></i>Tarea
               </button>
@@ -169,11 +182,11 @@ function ModulosYTareas({ proyectoId }) {
             {moduloDeLaTarea === m.id && (
               <form onSubmit={guardarTarea} className="border rounded p-3 mb-3 bg-light">
                 <div className="row g-2 align-items-end">
-                  <div className="col-md-4">
+                  <div className="col-md-3">
                     <label className="form-label small">Nombre de la tarea *</label>
                     <input className="form-control form-control-sm" value={formTarea.nombre} onChange={(e) => setFormTarea({ ...formTarea, nombre: e.target.value })} required />
                   </div>
-                  <div className="col-md-4">
+                  <div className="col-md-3">
                     <label className="form-label small">Descripción</label>
                     <input className="form-control form-control-sm" value={formTarea.descripcion} onChange={(e) => setFormTarea({ ...formTarea, descripcion: e.target.value })} />
                   </div>
@@ -182,6 +195,15 @@ function ModulosYTareas({ proyectoId }) {
                     <select className="form-select form-select-sm" value={formTarea.estado} onChange={(e) => setFormTarea({ ...formTarea, estado: e.target.value })}>
                       {ESTADOS_TAREA.map((estado) => (
                         <option key={estado} value={estado}>{estado}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-md-2">
+                    <label className="form-label small">Asignada a</label>
+                    <select className="form-select form-select-sm" value={formTarea.usuarioAsignadoId} onChange={(e) => setFormTarea({ ...formTarea, usuarioAsignadoId: e.target.value })}>
+                      <option value="">Sin asignar</option>
+                      {operadores.map((u) => (
+                        <option key={u.id} value={u.id}>{u.nombre} {u.apellido}</option>
                       ))}
                     </select>
                   </div>
@@ -201,6 +223,7 @@ function ModulosYTareas({ proyectoId }) {
                   <tr>
                     <th>Tarea</th>
                     <th>Descripción</th>
+                    <th>Asignada a</th>
                     <th>Estado</th>
                     <th className="text-end">Acciones</th>
                   </tr>
@@ -210,8 +233,13 @@ function ModulosYTareas({ proyectoId }) {
                     <tr key={t.id}>
                       <td>{t.nombre}</td>
                       <td className="text-muted">{t.descripcion}</td>
+                      <td>
+                        {t.asignadoA
+                          ? <><i className="bi bi-person me-1"></i>{t.asignadoA.nombre} {t.asignadoA.apellido}</>
+                          : <span className="text-muted">Sin asignar</span>}
+                      </td>
                       <td><span className={`badge ${COLOR_ESTADO_TAREA[t.estado]}`}>{t.estado}</span></td>
-                      <td className="text-end">
+                      <td className="text-end text-nowrap">
                         <button className="btn btn-sm btn-outline-dark" onClick={() => setTareaDetalle(t)}>
                           <i className="bi bi-search me-1"></i>Detalle
                         </button>
@@ -223,14 +251,13 @@ function ModulosYTareas({ proyectoId }) {
                 </tbody>
               </table>
             )}
-                        {tareaDetalle && tareaDetalle.modulo?.id === m.id && (
+
+            {tareaDetalle && tareaDetalle.modulo?.id === m.id && (
               <EstimacionTarea tarea={tareaDetalle} onCerrar={() => setTareaDetalle(null)} />
             )}
           </div>
         </div>
       ))}
-
-    
 
       {/* Crear o editar módulo */}
       <div className="card mt-4">

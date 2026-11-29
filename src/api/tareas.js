@@ -23,3 +23,8 @@ export async function listarTareasDisponibles() {
   const respuesta = await api.get('/tareas/disponibles')
   return respuesta.data
 }
+
+export async function listarMisTareas() {
+  const respuesta = await api.get('/tareas/mias')
+  return respuesta.data
+}

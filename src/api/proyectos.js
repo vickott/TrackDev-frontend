@@ -23,3 +23,6 @@ export async function obtenerProyecto(id) {
   const respuesta = await api.get(`/proyectos/${id}`)
   return respuesta.data
 }
+export async function reactivarProyecto(id) {
+  await api.patch(`/proyectos/${id}/reactivar`)
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { listarTareasDisponibles } from '../api/tareas'
+import { listarTareasDisponibles, listarMisTareas } from '../api/tareas'
 import { listarMisRegistros, crearRegistro, actualizarRegistro, eliminarRegistro } from '../api/registros'
 
 // Fecha de hoy en formato AAAA-MM-DD, en hora local
@@ -24,8 +24,12 @@ function MisHoras() {
 
   useEffect(() => {
     cargarRegistros()
-    listarTareasDisponibles()
-      .then(setTareas)
+    // Solo mis tareas asignadas que además estén disponibles para cargar
+    Promise.all([listarTareasDisponibles(), listarMisTareas()])
+      .then(([disponibles, mias]) => {
+        const idsMias = mias.map((t) => t.id)
+        setTareas(disponibles.filter((t) => idsMias.includes(t.id)))
+      })
       .catch(() => setError('No se pudieron cargar las tareas'))
   }, [])
 
@@ -63,6 +67,7 @@ function MisHoras() {
       horasTrabajadas: registro.horasTrabajadas,
       descripcion: registro.descripcion || '',
     })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function limpiarFormulario() {
@@ -98,10 +103,17 @@ function MisHoras() {
                 <label htmlFor="tareaId" className="form-label">Tarea *</label>
                 <select id="tareaId" name="tareaId" className="form-select" value={form.tareaId} onChange={manejarCambio} required disabled={editandoId !== null}>
                   <option value="">-- Elegí una tarea --</option>
+                  {/* Al editar, la tarea del registro puede no estar en la lista: la agregamos para que se vea */}
+                  {editandoId !== null && !tareas.some((t) => String(t.id) === String(form.tareaId)) && (
+                    <option value={form.tareaId}>{registros.find((r) => r.id === editandoId)?.tarea?.nombre}</option>
+                  )}
                   {tareas.map((t) => (
                     <option key={t.id} value={t.id}>{t.nombre} (módulo {t.modulo?.nombre})</option>
                   ))}
                 </select>
+                {tareas.length === 0 && editandoId === null && (
+                  <div className="form-text">No tenés tareas asignadas con estimación donde cargar horas.</div>
+                )}
               </div>
               <div className="col-md-3">
                 <label htmlFor="fecha" className="form-label">Fecha *</label>
@@ -171,7 +183,7 @@ function MisHoras() {
                   <td>${r.costoHoraAplicado}</td>
                   <td>${r.costoReal}</td>
                   <td>{r.descripcion}</td>
-                  <td className="text-end">
+                  <td className="text-end text-nowrap">
                     <button className="btn btn-sm btn-outline-primary" onClick={() => editar(r)}>Editar</button>
                     <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => eliminar(r)}>Eliminar</button>
                   </td>

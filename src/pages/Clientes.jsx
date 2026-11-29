@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { listarClientes, crearCliente, actualizarCliente, desactivarCliente } from '../api/clientes'
+import { listarClientes, crearCliente, actualizarCliente, desactivarCliente, reactivarCliente } from '../api/clientes'
 
 const formVacio = {
   razonSocial: '',
@@ -85,6 +85,17 @@ function Clientes() {
       cargarClientes()
     } catch (err) {
       setError(err.response?.data?.message || 'No se pudo desactivar el cliente')
+    }
+  }
+
+  async function reactivar(cliente) {
+    if (!window.confirm(`¿Reactivar a ${cliente.razonSocial}?`)) return
+    setError('')
+    try {
+      await reactivarCliente(cliente.id)
+      cargarClientes()
+    } catch (err) {
+      setError(err.response?.data?.message || 'No se pudo reactivar el cliente')
     }
   }
 
@@ -175,7 +186,13 @@ function Clientes() {
                       <i className="bi bi-folder2-open me-1"></i>Proyectos
                     </button>
                     <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editar(c)}>Editar</button>
-                    {c.activo && <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => desactivar(c)}>Desactivar</button>}
+                    {c.activo ? (
+                      <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => desactivar(c)}>Desactivar</button>
+                    ) : (
+                      <button className="btn btn-sm btn-outline-success ms-2" onClick={() => reactivar(c)}>
+                        <i className="bi bi-arrow-counterclockwise me-1"></i>Reactivar
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
