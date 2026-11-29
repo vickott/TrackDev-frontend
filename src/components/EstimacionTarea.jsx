@@ -3,22 +3,18 @@ import { obtenerEstimacion, crearEstimacion, actualizarEstimacion, eliminarEstim
 import { listarPerfiles } from '../api/perfiles'
 import { listarRegistrosPorTarea } from '../api/registros'
 import { obtenerDesvioTarea } from '../api/reportes'
+import { plata, porcentaje, colorBarra } from '../utils/formato'
 
 const formVacio = { perfilEstimadoId: '', horasEstimadas: '' }
 
-// Color de la barra según el % consumido (mismos umbrales que las alertas)
-function colorBarra(porcentaje) {
-  if (porcentaje >= 100) return 'bg-danger'
-  if (porcentaje >= 80) return 'bg-warning'
-  return 'bg-success'
-}
-
-function EstimacionTarea({ tarea, onCerrar }) {
+function EstimacionTarea({ tarea, onCerrar, onCambio }) {
   const [estimacion, setEstimacion] = useState(null)
   const [perfiles, setPerfiles] = useState([])
   const [form, setForm] = useState(formVacio)
   const [error, setError] = useState('')
-  // NUEVO: horas cargadas y desvío de la tarea
+  const [exito, setExito] = useState('')
+  // true = se muestra el formulario para cargar o editar la estimación
+  const [editando, setEditando] = useState(false)
   const [registros, setRegistros] = useState([])
   const [desvio, setDesvio] = useState(null)
 
@@ -26,8 +22,7 @@ function EstimacionTarea({ tarea, onCerrar }) {
     obtenerEstimacion(tarea.id)
       .then((est) => {
         setEstimacion(est)
-        setForm({ perfilEstimadoId: est.perfilEstimado.id, horasEstimadas: est.horasEstimadas })
-        // NUEVO: si hay estimación, pedimos el desvío
+        setEditando(false)
         obtenerDesvioTarea(tarea.id)
           .then(setDesvio)
           .catch(() => setDesvio(null))
@@ -36,15 +31,15 @@ function EstimacionTarea({ tarea, onCerrar }) {
         // 404 = la tarea todavía no tiene estimación (no es un error)
         if (err.response?.status === 404) {
           setEstimacion(null)
-          setForm(formVacio)
           setDesvio(null)
+          setForm(formVacio)
+          setEditando(true)
         } else {
           setError('No se pudo cargar la estimación')
         }
       })
   }
 
-  // NUEVO
   function cargarRegistros() {
     listarRegistrosPorTarea(tarea.id)
       .then(setRegistros)
@@ -53,6 +48,7 @@ function EstimacionTarea({ tarea, onCerrar }) {
 
   useEffect(() => {
     setError('')
+    setExito('')
     cargarEstimacion()
     cargarRegistros()
     listarPerfiles()
@@ -64,9 +60,22 @@ function EstimacionTarea({ tarea, onCerrar }) {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
 
+  function empezarEdicion() {
+    setError('')
+    setExito('')
+    setForm({ perfilEstimadoId: estimacion.perfilEstimado.id, horasEstimadas: estimacion.horasEstimadas })
+    setEditando(true)
+  }
+
+  function cancelarEdicion() {
+    setError('')
+    setEditando(false)
+  }
+
   async function manejarSubmit(e) {
     e.preventDefault()
     setError('')
+    setExito('')
     const datos = {
       perfilEstimadoId: Number(form.perfilEstimadoId),
       horasEstimadas: Number(form.horasEstimadas),
@@ -74,10 +83,14 @@ function EstimacionTarea({ tarea, onCerrar }) {
     try {
       if (estimacion) {
         await actualizarEstimacion(tarea.id, datos)
+        setExito('Estimación actualizada')
       } else {
         await crearEstimacion(tarea.id, datos)
+        setExito('Estimación cargada')
       }
       cargarEstimacion()
+      // Avisa a la pantalla de tareas para que actualice la columna "Estimado"
+      if (onCambio) onCambio()
     } catch (err) {
       setError(err.response?.data?.message || 'No se pudo guardar la estimación')
     }
@@ -86,15 +99,20 @@ function EstimacionTarea({ tarea, onCerrar }) {
   async function eliminar() {
     if (!window.confirm('¿Eliminar la estimación de esta tarea?')) return
     setError('')
+    setExito('')
     try {
       await eliminarEstimacion(tarea.id)
       cargarEstimacion()
+      if (onCambio) onCambio()
     } catch (err) {
       setError(err.response?.data?.message || 'No se pudo eliminar la estimación')
     }
   }
 
-    return (
+  // Mientras no haya horas cargadas, el desvío no tiene sentido: se muestra "—"
+  const sinHoras = !desvio || Number(desvio.horasReales) === 0
+
+  return (
     <div className="card shadow-sm mt-4 border-dark">
       <div className="card-header d-flex justify-content-between align-items-center">
         <h5 className="mb-0">Tarea: {tarea.nombre}</h5>
@@ -102,85 +120,111 @@ function EstimacionTarea({ tarea, onCerrar }) {
       </div>
       <div className="card-body">
         {error && <div className="alert alert-danger">{error}</div>}
+        {exito && <div className="alert alert-success py-2">{exito}</div>}
 
         <div className="row g-4">
           {/* Izquierda: estimación */}
           <div className="col-md-5">
             <h6 className="text-muted text-uppercase small">Estimación</h6>
-            {estimacion ? (
-              <p className="mb-3">
-                <strong>{estimacion.horasEstimadas} h</strong> de perfil <strong>{estimacion.perfilEstimado.nombre}</strong>
-                <br />
-                Costo estimado: <strong>${estimacion.costoEstimado}</strong>
-                <br />
-                <span className="text-muted small">Cargada por {estimacion.creadoPor.nombre} {estimacion.creadoPor.apellido}</span>
-              </p>
-            ) : (
-              <p className="text-muted">Esta tarea todavía no tiene estimación.</p>
+
+            {/* Vista de solo lectura: hay estimación y no se está editando */}
+            {estimacion && !editando && (
+              <>
+                <p className="mb-3">
+                  <strong>{estimacion.horasEstimadas} h</strong> de perfil <strong>{estimacion.perfilEstimado.nombre}</strong>
+                  <br />
+                  Costo estimado: <strong>{plata(estimacion.costoEstimado)}</strong>
+                  <br />
+                  <span className="text-muted small">
+                    Cargada por {estimacion.creadoPor?.nombre} {estimacion.creadoPor?.apellido}
+                  </span>
+                </p>
+                <button type="button" className="btn btn-outline-primary btn-sm" onClick={empezarEdicion}>
+                  <i className="bi bi-pencil me-1"></i>Editar estimación
+                </button>
+                <button type="button" className="btn btn-outline-danger btn-sm ms-2" onClick={eliminar}>
+                  Eliminar
+                </button>
+              </>
             )}
 
-            <form onSubmit={manejarSubmit}>
-              <div className="mb-2">
-                <label htmlFor="perfilEstimadoId" className="form-label">Perfil *</label>
-                <select id="perfilEstimadoId" name="perfilEstimadoId" className="form-select" value={form.perfilEstimadoId} onChange={manejarCambio} required>
-                  <option value="">-- Elegí un perfil --</option>
-                  {perfiles.map((p) => (
-                    <option key={p.id} value={p.id}>{p.nombre} (${p.costoHora}/h)</option>
-                  ))}
-                </select>
-              </div>
-              <div className="mb-3">
-                <label htmlFor="horasEstimadas" className="form-label">Horas estimadas *</label>
-                <input id="horasEstimadas" type="number" step="0.01" min="0.01" name="horasEstimadas" className="form-control" value={form.horasEstimadas} onChange={manejarCambio} required />
-              </div>
-              <button type="submit" className="btn btn-primary btn-sm">{estimacion ? 'Guardar cambios' : 'Cargar estimación'}</button>
-              {estimacion && <button type="button" className="btn btn-outline-danger btn-sm ms-2" onClick={eliminar}>Eliminar estimación</button>}
-            </form>
+            {/* Formulario: para cargar (si no hay) o editar (si se tocó "Editar") */}
+            {editando && (
+              <>
+                {!estimacion && <p className="text-muted">Esta tarea todavía no tiene estimación.</p>}
+                <form onSubmit={manejarSubmit}>
+                  <div className="mb-2">
+                    <label htmlFor="perfilEstimadoId" className="form-label">Perfil *</label>
+                    <select id="perfilEstimadoId" name="perfilEstimadoId" className="form-select" value={form.perfilEstimadoId} onChange={manejarCambio} required>
+                      <option value="">-- Elegí un perfil --</option>
+                      {perfiles.map((p) => (
+                        <option key={p.id} value={p.id}>{p.nombre} ({plata(p.costoHora)}/h)</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label htmlFor="horasEstimadas" className="form-label">Horas estimadas *</label>
+                    <input id="horasEstimadas" type="number" step="0.01" min="0.01" name="horasEstimadas" className="form-control" value={form.horasEstimadas} onChange={manejarCambio} required />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    {estimacion ? 'Guardar cambios' : 'Cargar estimación'}
+                  </button>
+                  {estimacion && (
+                    <button type="button" className="btn btn-outline-secondary btn-sm ms-2" onClick={cancelarEdicion}>
+                      Cancelar
+                    </button>
+                  )}
+                </form>
+              </>
+            )}
           </div>
 
           {/* Derecha: estimado vs. real */}
           <div className="col-md-7">
             <h6 className="text-muted text-uppercase small">Estimado vs. real</h6>
             {desvio ? (
-              <table className="table table-sm align-middle">
-                <thead>
-                  <tr>
-                    <th></th>
-                    <th>Estimado</th>
-                    <th>Real</th>
-                    <th>Desvío</th>
-                    <th style={{ width: '30%' }}>Consumido</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Horas</td>
-                    <td>{desvio.horasEstimadas}</td>
-                    <td>{desvio.horasReales}</td>
-                    <td>{desvio.desvioHoras}</td>
-                    <td>
-                      <div className="progress" style={{ height: '18px' }}>
-                        <div className={`progress-bar ${colorBarra(desvio.porcentajeConsumidoHoras)}`} style={{ width: `${Math.min(desvio.porcentajeConsumidoHoras, 100)}%` }}>
-                          {desvio.porcentajeConsumidoHoras}%
+              <>
+                <table className="table table-sm align-middle">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Estimado</th>
+                      <th>Real</th>
+                      <th>Desvío</th>
+                      <th style={{ width: '30%' }}>Consumido</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Horas</td>
+                      <td>{desvio.horasEstimadas} h</td>
+                      <td>{desvio.horasReales} h</td>
+                      <td>{sinHoras ? '—' : `${desvio.desvioHoras} h`}</td>
+                      <td>
+                        <div className="progress" style={{ height: '18px' }}>
+                          <div className={`progress-bar ${colorBarra(desvio.porcentajeConsumidoHoras)}`} style={{ width: `${Math.min(desvio.porcentajeConsumidoHoras, 100)}%` }}>
+                            {porcentaje(desvio.porcentajeConsumidoHoras)}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Costo</td>
-                    <td>${desvio.costoEstimado}</td>
-                    <td>${desvio.costoReal}</td>
-                    <td>${desvio.desvioCosto}</td>
-                    <td>
-                      <div className="progress" style={{ height: '18px' }}>
-                        <div className={`progress-bar ${colorBarra(desvio.porcentajeConsumidoCosto)}`} style={{ width: `${Math.min(desvio.porcentajeConsumidoCosto, 100)}%` }}>
-                          {desvio.porcentajeConsumidoCosto}%
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Costo</td>
+                      <td>{plata(desvio.costoEstimado)}</td>
+                      <td>{plata(desvio.costoReal)}</td>
+                      <td>{sinHoras ? '—' : plata(desvio.desvioCosto)}</td>
+                      <td>
+                        <div className="progress" style={{ height: '18px' }}>
+                          <div className={`progress-bar ${colorBarra(desvio.porcentajeConsumidoCosto)}`} style={{ width: `${Math.min(desvio.porcentajeConsumidoCosto, 100)}%` }}>
+                            {porcentaje(desvio.porcentajeConsumidoCosto)}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                {sinHoras && <p className="text-muted small mb-0">Todavía no se cargaron horas: el desvío se calcula a partir de la primera carga.</p>}
+              </>
             ) : (
               <p className="text-muted">Sin estimación no hay contra qué comparar.</p>
             )}
@@ -209,8 +253,8 @@ function EstimacionTarea({ tarea, onCerrar }) {
                 <td>{r.fecha}</td>
                 <td>{r.usuario?.nombre} {r.usuario?.apellido}</td>
                 <td>{r.horasTrabajadas}</td>
-                <td>${r.costoHoraAplicado}</td>
-                <td>${r.costoReal}</td>
+                <td>{plata(r.costoHoraAplicado)}</td>
+                <td>{plata(r.costoReal)}</td>
                 <td>{r.descripcion}</td>
               </tr>
             ))}

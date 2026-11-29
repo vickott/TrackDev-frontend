@@ -15,6 +15,11 @@
   --bs-border-radius: 0.6rem;
 }
 
+/* Tamaño base de la letra: Bootstrap escala todo a partir de este valor */
+html {
+  font-size: 14px;
+}
+
 /* ===== Fondo con manchas de color suaves ===== */
 body {
  background-color: var(--td-fondo);
@@ -29,6 +34,13 @@ body {
 .navbar.bg-dark {
   background-color: var(--td-oscuro) !important;
   border-bottom: 3px solid var(--td-acento);
+  /* franja más angosta */
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+.navbar.bg-dark .navbar-brand {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .navbar .nav-link.active {
   color: #fff !important;
@@ -115,13 +127,13 @@ h2 {
   background-color: #fff;
   border-bottom: 1px solid #DCE8E8;
   box-shadow: 0 2px 8px rgba(15, 61, 62, 0.05);
-  margin-bottom: 1.75rem;
+  margin-bottom: 1rem;
 }
 .subnav .nav-link {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.8rem 1.1rem;
+  padding: 0.5rem 1.1rem;
   color: #4A6567;
   border-bottom: 3px solid transparent;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listarPerfiles, crearPerfil, actualizarPerfil, desactivarPerfil } from '../api/perfiles'
+import { plata } from '../utils/formato'
 
 const formVacio = { nombre: '', costoHora: '' }
 
@@ -131,7 +132,7 @@ function Perfiles() {
               {perfiles.map((p) => (
                 <tr key={p.id}>
                   <td className="fw-semibold">{p.nombre}</td>
-                  <td>${p.costoHora}</td>
+                  <td>{plata(p.costoHora)}</td>
                   <td>
                     {p.activo
                       ? <span className="badge bg-success">Activo</span>

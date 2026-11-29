@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listarProyectos, crearProyecto, actualizarProyecto, cancelarProyecto, reactivarProyecto } from '../api/proyectos'
 import { listarClientes } from '../api/clientes'
+import { plata } from '../utils/formato'
 
 const formVacio = {
   nombre: '',
@@ -276,7 +277,7 @@ function Proyectos() {
                   <td>{p.fechaInicio}</td>
                   <td>{p.fechaFinEstimada}</td>
                   <td><span className={`badge ${COLOR_ESTADO[p.estado]}`}>{p.estado}</span></td>
-                  <td>{p.presupuestoVenta != null && `$${p.presupuestoVenta}`}</td>
+                  <td>{p.presupuestoVenta != null && plata(p.presupuestoVenta)}</td>
                   <td className="text-end text-nowrap">
                     <button className="btn btn-sm btn-primary" onClick={() => navigate(`/proyectos/${p.id}`)}>
                       <i className="bi bi-eye me-1"></i>Ver

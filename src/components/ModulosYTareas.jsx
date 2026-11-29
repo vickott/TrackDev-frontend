@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { listarModulos, crearModulo, actualizarModulo, eliminarModulo } from '../api/modulos'
 import { listarTareas, crearTarea, actualizarTarea, eliminarTarea } from '../api/tareas'
 import { listarUsuarios } from '../api/usuarios'
+import { obtenerEstimacion } from '../api/estimaciones'
+import { plata } from '../utils/formato'
 import EstimacionTarea from './EstimacionTarea'
 
 const ESTADOS_TAREA = ['PENDIENTE', 'EN_CURSO', 'FINALIZADA']
@@ -16,6 +18,7 @@ const formTareaVacio = { nombre: '', descripcion: '', estado: 'PENDIENTE', usuar
 function ModulosYTareas({ proyectoId }) {
   const [modulos, setModulos] = useState([])
   const [tareasPorModulo, setTareasPorModulo] = useState({}) // { idDelModulo: [tareas] }
+  const [estimaciones, setEstimaciones] = useState({}) // { idDeLaTarea: estimación o null }
   const [operadores, setOperadores] = useState([])
   const [error, setError] = useState('')
 
@@ -39,8 +42,16 @@ function ModulosYTareas({ proyectoId }) {
       for (const m of lista) {
         tareas[m.id] = await listarTareas(m.id)
       }
+      // Estimación de cada tarea (404 = todavía no tiene, se guarda null)
+      const todasLasTareas = Object.values(tareas).flat()
+      const resultados = await Promise.all(
+        todasLasTareas.map((t) => obtenerEstimacion(t.id).catch(() => null))
+      )
+      const ests = {}
+      todasLasTareas.forEach((t, i) => { ests[t.id] = resultados[i] })
       setModulos(lista)
       setTareasPorModulo(tareas)
+      setEstimaciones(ests)
     } catch {
       setError('No se pudieron cargar los módulos y tareas')
     }
@@ -224,6 +235,7 @@ function ModulosYTareas({ proyectoId }) {
                     <th>Tarea</th>
                     <th>Descripción</th>
                     <th>Asignada a</th>
+                    <th>Estimado</th>
                     <th>Estado</th>
                     <th className="text-end">Acciones</th>
                   </tr>
@@ -237,6 +249,11 @@ function ModulosYTareas({ proyectoId }) {
                         {t.asignadoA
                           ? <><i className="bi bi-person me-1"></i>{t.asignadoA.nombre} {t.asignadoA.apellido}</>
                           : <span className="text-muted">Sin asignar</span>}
+                      </td>
+                      <td className="text-nowrap">
+                        {estimaciones[t.id]
+                          ? <>{estimaciones[t.id].horasEstimadas} h <span className="text-muted small ms-1">{plata(estimaciones[t.id].costoEstimado)}</span></>
+                          : <span className="badge bg-warning text-dark">Sin estimar</span>}
                       </td>
                       <td><span className={`badge ${COLOR_ESTADO_TAREA[t.estado]}`}>{t.estado}</span></td>
                       <td className="text-end text-nowrap">
@@ -253,7 +270,7 @@ function ModulosYTareas({ proyectoId }) {
             )}
 
             {tareaDetalle && tareaDetalle.modulo?.id === m.id && (
-              <EstimacionTarea tarea={tareaDetalle} onCerrar={() => setTareaDetalle(null)} />
+              <EstimacionTarea tarea={tareaDetalle} onCerrar={() => setTareaDetalle(null)} onCambio={cargarTodo} />
             )}
           </div>
         </div>

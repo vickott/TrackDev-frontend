@@ -5,7 +5,7 @@ import { listarClientes } from '../api/clientes'
 import { listarUsuarios } from '../api/usuarios'
 import { listarPerfiles } from '../api/perfiles'
 import { listarAlertas, obtenerRentabilidad, obtenerDesvioProyecto } from '../api/reportes'
-import { plata, colorSigno, colorBarra, COLOR_ESTADO_PROYECTO } from '../utils/formato'
+import { plata, porcentaje as formatoPorcentaje, colorSigno, colorBarra, COLOR_ESTADO_PROYECTO } from '../utils/formato'
 
 // Botón grande con ícono que lleva a una sección
 function Acceso({ to, icono, titulo, detalle }) {
@@ -27,7 +27,7 @@ function Barra({ porcentaje }) {
   return (
     <div className="progress" style={{ height: '16px', minWidth: '90px' }}>
       <div className={`progress-bar ${colorBarra(porcentaje)}`} style={{ width: `${Math.min(porcentaje, 100)}%` }}>
-        {porcentaje}%
+        {formatoPorcentaje(porcentaje)}
       </div>
     </div>
   )
@@ -103,7 +103,7 @@ function Dashboard() {
             <span>
               <strong>{a.nivel === 'CRITICO' ? 'Crítico' : 'Advertencia'}:</strong>{' '}
               {a.tipo === 'TAREA' ? 'la tarea' : 'el proyecto'} <strong>{a.nombre}</strong> consumió el{' '}
-              <strong>{a.porcentajeConsumido}%</strong> de {a.metrica === 'HORAS' ? 'las horas estimadas' : 'el costo estimado'}.
+              <strong>{formatoPorcentaje(a.porcentajeConsumido)}</strong> {a.metrica === 'HORAS' ? 'de las horas estimadas' : 'del costo estimado'}.
             </span>
             {a.tipo === 'PROYECTO' && (
               <Link to={`/proyectos/${a.id}`} className="alert-link text-nowrap ms-3">
