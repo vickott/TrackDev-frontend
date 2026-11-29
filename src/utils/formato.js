@@ -5,6 +5,12 @@ export function plata(valor) {
   return (numero < 0 ? '-$' : '$') + texto
 }
 
+// Muestra un porcentaje con coma decimal: 113.33 -> 113,33%
+export function porcentaje(valor) {
+  const numero = Number(valor ?? 0)
+  return numero.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '%'
+}
+
 // Verde si es positivo, rojo si es negativo
 export function colorSigno(valor) {
   return Number(valor) < 0 ? 'text-danger' : 'text-success'

@@ -32,13 +32,13 @@ function ProyectoDetalle() {
         <h2 className="mb-0">{proyecto.nombre}</h2>
         <span className={`badge ${COLOR_ESTADO_PROYECTO[proyecto.estado]}`}>{proyecto.estado}</span>
       </div>
-      <p className="text-muted mb-4">
+      <p className="text-muted mb-2">
         Cliente: <strong>{proyecto.cliente?.razonSocial}</strong> · Inicio: {proyecto.fechaInicio}
         {proyecto.fechaFinEstimada && <> · Fecha de finalización estimada: {proyecto.fechaFinEstimada}</>}
         {proyecto.descripcion && <><br />{proyecto.descripcion}</>}
       </p>
 
-           <ul className="nav nav-tabs mb-4">
+           <ul className="nav nav-tabs mb-3">
         <li className="nav-item">
           <button className={`nav-link ${solapa === 'resumen' ? 'active' : ''}`} onClick={() => setSolapa('resumen')}>
             <i className="bi bi-bar-chart me-1"></i>Resumen

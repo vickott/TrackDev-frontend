@@ -172,10 +172,10 @@ function Clientes() {
               {clientes.map((c) => (
                 <tr key={c.id}>
                   <td className="fw-semibold">{c.razonSocial}</td>
-                  <td>{c.cuit}</td>
+                  <td className="text-nowrap">{c.cuit}</td>
                   <td>{c.contactoNombre}</td>
                   <td>{c.contactoEmail}</td>
-                  <td>{c.contactoTelefono}</td>
+                  <td className="text-nowrap">{c.contactoTelefono}</td>
                   <td>
                     {c.activo
                       ? <span className="badge bg-success">Activo</span>

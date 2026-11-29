@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { listarTareasDisponibles, listarMisTareas } from '../api/tareas'
 import { listarMisRegistros, crearRegistro, actualizarRegistro, eliminarRegistro } from '../api/registros'
+import { plata } from '../utils/formato'
 
 // Fecha de hoy en formato AAAA-MM-DD, en hora local
 const hoy = new Date().toLocaleDateString('sv-SE')
@@ -151,7 +152,7 @@ function MisHoras() {
           <div className="card shadow-sm text-center">
             <div className="card-body">
               <div className="text-muted small text-uppercase">Total de costo</div>
-              <div className="fs-3 fw-bold">${totalCosto.toLocaleString('es-AR')}</div>
+              <div className="fs-3 fw-bold">{plata(totalCosto)}</div>
             </div>
           </div>
         </div>
@@ -180,8 +181,8 @@ function MisHoras() {
                   <td>{r.fecha}</td>
                   <td>{r.tarea?.nombre}</td>
                   <td>{r.horasTrabajadas}</td>
-                  <td>${r.costoHoraAplicado}</td>
-                  <td>${r.costoReal}</td>
+                  <td>{plata(r.costoHoraAplicado)}</td>
+                  <td>{plata(r.costoReal)}</td>
                   <td>{r.descripcion}</td>
                   <td className="text-end text-nowrap">
                     <button className="btn btn-sm btn-outline-primary" onClick={() => editar(r)}>Editar</button>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import Dashboard from './Dashboard'
 import { listarMisRegistros } from '../api/registros'
 import { listarMisTareas } from '../api/tareas'
-import { colorBarra } from '../utils/formato'
+import { porcentaje, colorBarra } from '../utils/formato'
 
 const COLOR_ESTADO_TAREA = {
   PENDIENTE: 'bg-secondary',
@@ -104,7 +104,7 @@ function InicioOperador() {
                           className={`progress-bar ${colorBarra(t.porcentajeConsumidoHoras)}`}
                           style={{ width: `${Math.min(t.porcentajeConsumidoHoras, 100)}%` }}
                         >
-                          {t.porcentajeConsumidoHoras}%
+                          {porcentaje(t.porcentajeConsumidoHoras)}
                         </div>
                       </div>
                     ) : (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listarUsuarios, crearUsuario, desactivarUsuario } from '../api/usuarios'
 import { listarPerfiles } from '../api/perfiles'
+import { plata } from '../utils/formato'
 
 const formVacio = {
   nombre: '',
@@ -96,7 +97,7 @@ function Usuarios() {
               <h5 className="card-title mb-0">Nuevo usuario</h5>
               <button type="button" className="btn-close" aria-label="Cerrar" onClick={cerrarFormulario}></button>
             </div>
-            <form onSubmit={manejarSubmit}>
+            <form onSubmit={manejarSubmit} autoComplete="off">
               <div className="row g-3">
                 <div className="col-md-4">
                   <label htmlFor="nombre" className="form-label">Nombre *</label>
@@ -108,11 +109,11 @@ function Usuarios() {
                 </div>
                 <div className="col-md-4">
                   <label htmlFor="email" className="form-label">Email *</label>
-                  <input id="email" type="email" name="email" className="form-control" value={form.email} onChange={manejarCambio} required />
+                  <input id="email" type="email" name="email" autoComplete="off" className="form-control" value={form.email} onChange={manejarCambio} required />
                 </div>
                 <div className="col-md-4">
                   <label htmlFor="password" className="form-label">Contraseña *</label>
-                  <input id="password" type="password" name="password" className="form-control" value={form.password} onChange={manejarCambio} minLength={8} required />
+                  <input id="password" type="password" name="password" autoComplete="new-password" className="form-control" value={form.password} onChange={manejarCambio} minLength={8} required />
                   <div className="form-text">Mínimo 8 caracteres.</div>
                 </div>
                 <div className="col-md-4">
@@ -127,7 +128,7 @@ function Usuarios() {
                   <select id="perfilId" name="perfilId" className="form-select" value={form.perfilId} onChange={manejarCambio} required={form.rol === 'OPERADOR'}>
                     <option value="">-- Sin perfil --</option>
                     {perfiles.map((p) => (
-                      <option key={p.id} value={p.id}>{p.nombre} (${p.costoHora}/h)</option>
+                      <option key={p.id} value={p.id}>{p.nombre} ({plata(p.costoHora)}/h)</option>
                     ))}
                   </select>
                 </div>
