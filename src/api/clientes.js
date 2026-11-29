@@ -18,3 +18,7 @@ export async function actualizarCliente(id, cliente) {
 export async function desactivarCliente(id) {
   await api.delete(`/clientes/${id}`)
 }
+
+export async function reactivarCliente(id) {
+  await api.patch(`/clientes/${id}/reactivar`)
+}

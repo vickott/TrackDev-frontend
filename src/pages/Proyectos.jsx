@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { listarProyectos, crearProyecto, actualizarProyecto, cancelarProyecto } from '../api/proyectos'
+import { listarProyectos, crearProyecto, actualizarProyecto, cancelarProyecto, reactivarProyecto } from '../api/proyectos'
 import { listarClientes } from '../api/clientes'
 
 const formVacio = {
@@ -36,6 +36,11 @@ function cumpleFiltro(proyecto, filtro) {
   if (filtro === 'TODOS') return true
   if (filtro === 'ACTIVOS') return proyecto.estado === 'PLANIFICADO' || proyecto.estado === 'EN_CURSO'
   return proyecto.estado === filtro
+}
+
+// Un proyecto cancelado o finalizado ya no se puede modificar
+function esEditable(proyecto) {
+  return proyecto.estado !== 'CANCELADO' && proyecto.estado !== 'FINALIZADO'
 }
 
 function Proyectos() {
@@ -137,6 +142,17 @@ function Proyectos() {
     }
   }
 
+  async function reactivar(proyecto) {
+    if (!window.confirm(`¿Reactivar el proyecto ${proyecto.nombre}? Va a quedar EN CURSO.`)) return
+    setError('')
+    try {
+      await reactivarProyecto(proyecto.id)
+      cargarProyectos()
+    } catch (err) {
+      setError(err.response?.data?.message || 'No se pudo reactivar el proyecto')
+    }
+  }
+
   // Primero filtramos por cliente (si vino en la dirección), después por estado
   const proyectosDelCliente = clienteFiltro
     ? proyectos.filter((p) => String(p.cliente?.id) === clienteFiltro)
@@ -186,7 +202,7 @@ function Proyectos() {
                   <input id="fechaInicio" type="date" name="fechaInicio" className="form-control" value={form.fechaInicio} onChange={manejarCambio} required />
                 </div>
                 <div className="col-md-3">
-                  <label htmlFor="fechaFinEstimada" className="form-label">Fin estimada</label>
+                  <label htmlFor="fechaFinEstimada" className="form-label">Fecha de fin estimada</label>
                   <input id="fechaFinEstimada" type="date" name="fechaFinEstimada" className="form-control" value={form.fechaFinEstimada} onChange={manejarCambio} />
                 </div>
                 <div className="col-md-3">
@@ -243,7 +259,7 @@ function Proyectos() {
                 <th>Nombre</th>
                 <th>Cliente</th>
                 <th>Inicio</th>
-                <th>Fin estimada</th>
+                <th>Fin</th>
                 <th>Estado</th>
                 <th>Presupuesto</th>
                 <th className="text-end">Acciones</th>
@@ -265,9 +281,16 @@ function Proyectos() {
                     <button className="btn btn-sm btn-primary" onClick={() => navigate(`/proyectos/${p.id}`)}>
                       <i className="bi bi-eye me-1"></i>Ver
                     </button>
-                    <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editar(p)}>Editar</button>
-                    {p.estado !== 'CANCELADO' && p.estado !== 'FINALIZADO' && (
-                      <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => cancelar(p)}>Cancelar proyecto</button>
+                    {esEditable(p) && (
+                      <>
+                        <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editar(p)}>Editar</button>
+                        <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => cancelar(p)}>Cancelar proyecto</button>
+                      </>
+                    )}
+                    {p.estado === 'CANCELADO' && (
+                      <button className="btn btn-sm btn-outline-success ms-2" onClick={() => reactivar(p)}>
+                        <i className="bi bi-arrow-counterclockwise me-1"></i>Reactivar
+                      </button>
                     )}
                   </td>
                 </tr>
