@@ -10,6 +10,11 @@ export async function crearUsuario(usuario) {
   return respuesta.data
 }
 
+export async function actualizarUsuario(id, usuario) {
+  const respuesta = await api.put(`/usuarios/${id}`, usuario)
+  return respuesta.data
+}
+
 export async function desactivarUsuario(id) {
   await api.delete(`/usuarios/${id}`)
 }

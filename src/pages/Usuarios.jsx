@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { listarUsuarios, crearUsuario, desactivarUsuario } from '../api/usuarios'
+import { listarUsuarios, crearUsuario, actualizarUsuario, desactivarUsuario } from '../api/usuarios'
 import { listarPerfiles } from '../api/perfiles'
 import { plata } from '../utils/formato'
 
@@ -16,11 +16,20 @@ function Usuarios() {
   const [usuarios, setUsuarios] = useState([])
   const [perfiles, setPerfiles] = useState([])
   const [form, setForm] = useState(formVacio)
+  const [editandoId, setEditandoId] = useState(null)
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [error, setError] = useState('')
 
-  // El usuario logueado, para no dejar que se desactive a sí mismo
+  // El usuario logueado, para no dejar que se desactive ni se cambie el rol a sí mismo
   const usuarioActual = JSON.parse(localStorage.getItem('usuario'))
+  const editandoASiMismo = editandoId !== null && editandoId === usuarioActual?.id
+
+  // Si el usuario que se edita tiene un perfil desactivado, igual se muestra en la lista
+  const usuarioEditado = usuarios.find((u) => u.id === editandoId)
+  const perfilInactivo =
+    usuarioEditado?.perfil && !perfiles.some((p) => p.id === usuarioEditado.perfil.id)
+      ? usuarioEditado.perfil
+      : null
 
   function cargarUsuarios() {
     listarUsuarios()
@@ -46,25 +55,46 @@ function Usuarios() {
       nombre: form.nombre.trim(),
       apellido: form.apellido.trim(),
       email: form.email.trim(),
-      password: form.password,
+      // Al editar, si la contraseña queda vacía se manda null y el back mantiene la actual
+      password: form.password === '' ? null : form.password,
       rol: form.rol,
       perfilId: form.perfilId === '' ? null : Number(form.perfilId),
     }
     try {
-      await crearUsuario(datos)
+      if (editandoId) {
+        await actualizarUsuario(editandoId, datos)
+      } else {
+        await crearUsuario(datos)
+      }
       cerrarFormulario()
       cargarUsuarios()
     } catch (err) {
-      setError(err.response?.data?.message || 'No se pudo crear el usuario')
+      setError(err.response?.data?.message || 'No se pudo guardar el usuario')
     }
   }
 
   function nuevoUsuario() {
+    setEditandoId(null)
     setForm(formVacio)
     setMostrarFormulario(true)
   }
 
+  function editar(usuario) {
+    setEditandoId(usuario.id)
+    setForm({
+      nombre: usuario.nombre,
+      apellido: usuario.apellido,
+      email: usuario.email,
+      password: '',
+      rol: usuario.rol,
+      perfilId: usuario.perfil ? String(usuario.perfil.id) : '',
+    })
+    setMostrarFormulario(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   function cerrarFormulario() {
+    setEditandoId(null)
     setForm(formVacio)
     setMostrarFormulario(false)
   }
@@ -94,7 +124,7 @@ function Usuarios() {
         <div className="card shadow-sm mb-4">
           <div className="card-body">
             <div className="d-flex justify-content-between align-items-center mb-3">
-              <h5 className="card-title mb-0">Nuevo usuario</h5>
+              <h5 className="card-title mb-0">{editandoId ? 'Editar usuario' : 'Nuevo usuario'}</h5>
               <button type="button" className="btn-close" aria-label="Cerrar" onClick={cerrarFormulario}></button>
             </div>
             <form onSubmit={manejarSubmit} autoComplete="off">
@@ -112,16 +142,31 @@ function Usuarios() {
                   <input id="email" type="email" name="email" autoComplete="off" className="form-control" value={form.email} onChange={manejarCambio} required />
                 </div>
                 <div className="col-md-4">
-                  <label htmlFor="password" className="form-label">Contraseña *</label>
-                  <input id="password" type="password" name="password" autoComplete="new-password" className="form-control" value={form.password} onChange={manejarCambio} minLength={8} required />
-                  <div className="form-text">Mínimo 8 caracteres.</div>
+                  <label htmlFor="password" className="form-label">
+                    {editandoId ? 'Nueva contraseña' : 'Contraseña *'}
+                  </label>
+                  <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    autoComplete="new-password"
+                    className="form-control"
+                    value={form.password}
+                    onChange={manejarCambio}
+                    minLength={8}
+                    required={!editandoId}
+                  />
+                  <div className="form-text">
+                    {editandoId ? 'Dejala vacía para no cambiarla. Mínimo 8 caracteres.' : 'Mínimo 8 caracteres.'}
+                  </div>
                 </div>
                 <div className="col-md-4">
                   <label htmlFor="rol" className="form-label">Rol *</label>
-                  <select id="rol" name="rol" className="form-select" value={form.rol} onChange={manejarCambio}>
+                  <select id="rol" name="rol" className="form-select" value={form.rol} onChange={manejarCambio} disabled={editandoASiMismo}>
                     <option value="OPERADOR">OPERADOR</option>
                     <option value="ADMIN">ADMIN</option>
                   </select>
+                  {editandoASiMismo && <div className="form-text">No podés cambiar tu propio rol.</div>}
                 </div>
                 <div className="col-md-4">
                   <label htmlFor="perfilId" className="form-label">Perfil {form.rol === 'OPERADOR' && '*'}</label>
@@ -130,11 +175,14 @@ function Usuarios() {
                     {perfiles.map((p) => (
                       <option key={p.id} value={p.id}>{p.nombre} ({plata(p.costoHora)}/h)</option>
                     ))}
+                    {perfilInactivo && (
+                      <option value={perfilInactivo.id}>{perfilInactivo.nombre} (inactivo)</option>
+                    )}
                   </select>
                 </div>
               </div>
               <div className="mt-3">
-                <button type="submit" className="btn btn-primary">Crear usuario</button>
+                <button type="submit" className="btn btn-primary">{editandoId ? 'Guardar cambios' : 'Crear usuario'}</button>
                 <button type="button" className="btn btn-secondary ms-2" onClick={cerrarFormulario}>Cancelar</button>
               </div>
             </form>
@@ -171,9 +219,10 @@ function Usuarios() {
                       ? <span className="badge bg-success">Activo</span>
                       : <span className="badge bg-secondary">Inactivo</span>}
                   </td>
-                  <td className="text-end">
+                  <td className="text-end text-nowrap">
+                    <button className="btn btn-sm btn-outline-primary" onClick={() => editar(u)}>Editar</button>
                     {u.activo && u.id !== usuarioActual?.id && (
-                      <button className="btn btn-sm btn-outline-danger" onClick={() => desactivar(u)}>Desactivar</button>
+                      <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => desactivar(u)}>Desactivar</button>
                     )}
                   </td>
                 </tr>
