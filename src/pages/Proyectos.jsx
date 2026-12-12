@@ -10,6 +10,7 @@ const formVacio = {
   clienteId: '',
   fechaInicio: '',
   fechaFinEstimada: '',
+  fechaFinReal: '',
   estado: 'PLANIFICADO',
   presupuestoVenta: '',
 }
@@ -44,6 +45,11 @@ function esEditable(proyecto) {
   return proyecto.estado !== 'CANCELADO' && proyecto.estado !== 'FINALIZADO'
 }
 
+// Fecha de hoy como "2026-12-12" (hora local, no UTC)
+function hoyTexto() {
+  return new Date().toLocaleDateString('en-CA')
+}
+
 function Proyectos() {
   const [proyectos, setProyectos] = useState([])
   const [todosLosClientes, setTodosLosClientes] = useState([])
@@ -60,6 +66,8 @@ function Proyectos() {
 
   // En el formulario solo se ofrecen los clientes activos
   const clientesActivos = todosLosClientes.filter((c) => c.activo)
+
+  const finalizando = form.estado === 'FINALIZADO'
 
   function cargarProyectos() {
     listarProyectos()
@@ -81,6 +89,19 @@ function Proyectos() {
   async function manejarSubmit(e) {
     e.preventDefault()
     setError('')
+
+    if (finalizando) {
+      if (form.fechaFinReal && form.fechaFinReal < form.fechaInicio) {
+        setError('La fecha de fin real no puede ser anterior a la fecha de inicio')
+        return
+      }
+      if (form.fechaFinReal && form.fechaFinReal > hoyTexto()) {
+        setError('La fecha de fin real no puede ser posterior a hoy')
+        return
+      }
+      if (!window.confirm('Un proyecto FINALIZADO ya no se puede editar. ¿Guardar igual?')) return
+    }
+
     // Convertimos los datos al formato que espera el back
     const datos = {
       nombre: form.nombre.trim(),
@@ -88,6 +109,8 @@ function Proyectos() {
       clienteId: Number(form.clienteId),
       fechaInicio: form.fechaInicio,
       fechaFinEstimada: form.fechaFinEstimada || null,
+      // Solo tiene sentido si se finaliza; vacío = el back pone la fecha de hoy
+      fechaFinReal: finalizando ? (form.fechaFinReal || null) : null,
       estado: form.estado,
       presupuestoVenta: form.presupuestoVenta === '' ? null : Number(form.presupuestoVenta),
     }
@@ -119,6 +142,7 @@ function Proyectos() {
       clienteId: proyecto.cliente?.id || '',
       fechaInicio: proyecto.fechaInicio,
       fechaFinEstimada: proyecto.fechaFinEstimada || '',
+      fechaFinReal: proyecto.fechaFinReal || '',
       estado: proyecto.estado,
       presupuestoVenta: proyecto.presupuestoVenta ?? '',
     })
@@ -202,9 +226,9 @@ function Proyectos() {
                   <label htmlFor="fechaInicio" className="form-label">Fecha de inicio *</label>
                   <input id="fechaInicio" type="date" name="fechaInicio" className="form-control" value={form.fechaInicio} onChange={manejarCambio} required />
                 </div>
-                <div className="col-md-3">
-                  <label htmlFor="fechaFinEstimada" className="form-label">Fecha de fin estimada</label>
-                  <input id="fechaFinEstimada" type="date" name="fechaFinEstimada" className="form-control" value={form.fechaFinEstimada} onChange={manejarCambio} />
+                  <div className="col-md-3">
+                  <label htmlFor="fechaFinEstimada" className="form-label">Fecha de fin estimada *</label>
+                  <input id="fechaFinEstimada" type="date" name="fechaFinEstimada" className="form-control" value={form.fechaFinEstimada} onChange={manejarCambio} min={form.fechaInicio || undefined} required />
                 </div>
                 <div className="col-md-3">
                   <label htmlFor="estado" className="form-label">Estado</label>
@@ -214,10 +238,29 @@ function Proyectos() {
                     ))}
                   </select>
                 </div>
-                <div className="col-md-3">
-                  <label htmlFor="presupuestoVenta" className="form-label">Presupuesto de venta</label>
-                  <input id="presupuestoVenta" type="number" step="0.01" min="0.01" name="presupuestoVenta" className="form-control" value={form.presupuestoVenta} onChange={manejarCambio} />
+                                <div className="col-md-3">
+                  <label htmlFor="presupuestoVenta" className="form-label">Presupuesto de venta *</label>
+                  <div className="input-group">
+                    <span className="input-group-text">$</span>
+                    <input id="presupuestoVenta" type="number" step="0.01" min="0.01" name="presupuestoVenta" className="form-control" value={form.presupuestoVenta} onChange={manejarCambio} required />
+                  </div>
                 </div>
+                {finalizando && (
+                  <div className="col-md-3">
+                    <label htmlFor="fechaFinReal" className="form-label">Fecha de fin real</label>
+                    <input
+                      id="fechaFinReal"
+                      type="date"
+                      name="fechaFinReal"
+                      className="form-control"
+                      value={form.fechaFinReal}
+                      onChange={manejarCambio}
+                      min={form.fechaInicio || undefined}
+                      max={hoyTexto()}
+                    />
+                    <div className="form-text">Si la dejás vacía, se usa la fecha de hoy.</div>
+                  </div>
+                )}
               </div>
               <div className="mt-3">
                 <button type="submit" className="btn btn-primary">{editandoId ? 'Guardar cambios' : 'Crear proyecto'}</button>
@@ -275,7 +318,11 @@ function Proyectos() {
                   <td className="fw-semibold">{p.nombre}</td>
                   <td>{p.cliente?.razonSocial}</td>
                   <td>{p.fechaInicio}</td>
-                  <td>{p.fechaFinEstimada}</td>
+                  <td>
+                    {p.fechaFinReal
+                      ? <>{p.fechaFinReal} <span className="badge bg-light text-dark ms-1">real</span></>
+                      : p.fechaFinEstimada}
+                  </td>
                   <td><span className={`badge ${COLOR_ESTADO[p.estado]}`}>{p.estado}</span></td>
                   <td>{p.presupuestoVenta != null && plata(p.presupuestoVenta)}</td>
                   <td className="text-end text-nowrap">

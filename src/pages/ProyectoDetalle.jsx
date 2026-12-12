@@ -35,6 +35,7 @@ function ProyectoDetalle() {
       <p className="text-muted mb-2">
         Cliente: <strong>{proyecto.cliente?.razonSocial}</strong> · Inicio: {proyecto.fechaInicio}
         {proyecto.fechaFinEstimada && <> · Fecha de finalización estimada: {proyecto.fechaFinEstimada}</>}
+        {proyecto.fechaFinReal && <> · <span className="text-success fw-semibold"><i className="bi bi-check-circle me-1"></i>Finalizado el {proyecto.fechaFinReal}</span></>}
         {proyecto.descripcion && <><br />{proyecto.descripcion}</>}
       </p>
 

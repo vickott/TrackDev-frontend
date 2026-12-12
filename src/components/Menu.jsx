@@ -19,6 +19,7 @@ function Menu() {
         { to: '/proyectos', icono: 'bi-folder2-open', texto: 'Proyectos' },
         { to: '/clientes', icono: 'bi-building', texto: 'Clientes' },
         { to: '/equipo', icono: 'bi-people', texto: 'Equipo' },
+        { to: '/inflacion', icono: 'bi-graph-up-arrow', texto: 'Inflación' },
       ]
     : [
         { to: '/', icono: 'bi-house', texto: 'Inicio' },

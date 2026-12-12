@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { obtenerEstimacion, crearEstimacion, actualizarEstimacion, eliminarEstimacion } from '../api/estimaciones'
+import { obtenerEstimacion, crearEstimacion, actualizarEstimacion, eliminarEstimacion, obtenerSugerencia } from '../api/estimaciones'
 import { listarPerfiles } from '../api/perfiles'
 import { listarRegistrosPorTarea } from '../api/registros'
 import { obtenerDesvioTarea } from '../api/reportes'
@@ -17,6 +17,9 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
   const [editando, setEditando] = useState(false)
   const [registros, setRegistros] = useState([])
   const [desvio, setDesvio] = useState(null)
+  // Sugerencia según el historial del perfil
+  const [sugerencia, setSugerencia] = useState(null)
+  const [sugerenciaAplicada, setSugerenciaAplicada] = useState(false)
 
   function cargarEstimacion() {
     obtenerEstimacion(tarea.id)
@@ -56,14 +59,36 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
       .catch(() => setError('No se pudieron cargar los perfiles'))
   }, [tarea.id])
 
+  // Pide la sugerencia cuando cambian el perfil o las horas (espera un poco mientras se escribe)
+  useEffect(() => {
+    if (!editando || !form.perfilEstimadoId || sugerenciaAplicada) {
+      setSugerencia(null)
+      return
+    }
+    const horas = Number(form.horasEstimadas) > 0 ? Number(form.horasEstimadas) : undefined
+    const espera = setTimeout(() => {
+      obtenerSugerencia(form.perfilEstimadoId, horas)
+        .then(setSugerencia)
+        .catch(() => setSugerencia(null))
+    }, 400)
+    return () => clearTimeout(espera)
+  }, [form.perfilEstimadoId, form.horasEstimadas, editando, sugerenciaAplicada])
+
   function manejarCambio(e) {
     setForm({ ...form, [e.target.name]: e.target.value })
+    setSugerenciaAplicada(false)
+  }
+
+  function usarSugerencia() {
+    setForm({ ...form, horasEstimadas: sugerencia.horasSugeridas })
+    setSugerenciaAplicada(true)
   }
 
   function empezarEdicion() {
     setError('')
     setExito('')
     setForm({ perfilEstimadoId: estimacion.perfilEstimado.id, horasEstimadas: estimacion.horasEstimadas })
+    setSugerenciaAplicada(false)
     setEditando(true)
   }
 
@@ -88,6 +113,7 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
         await crearEstimacion(tarea.id, datos)
         setExito('Estimación cargada')
       }
+      setSugerenciaAplicada(false)
       cargarEstimacion()
       // Avisa a la pantalla de tareas para que actualice la columna "Estimado"
       if (onCambio) onCambio()
@@ -166,6 +192,35 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
                     <label htmlFor="horasEstimadas" className="form-label">Horas estimadas *</label>
                     <input id="horasEstimadas" type="number" step="0.01" min="0.01" name="horasEstimadas" className="form-control" value={form.horasEstimadas} onChange={manejarCambio} required />
                   </div>
+
+                  {/* Sugerencia según el historial del perfil */}
+                  {sugerencia && sugerencia.historialSuficiente && (
+                    <div className="alert alert-info py-2 small">
+                      <i className="bi bi-lightbulb me-1"></i>
+                      En <strong>{sugerencia.tareasFinalizadasConsideradas}</strong> tareas finalizadas, el perfil {sugerencia.perfilNombre} usó
+                      en promedio un <strong>{porcentaje(Math.abs(sugerencia.porcentajeDesvioPromedio))}</strong>
+                      {Number(sugerencia.porcentajeDesvioPromedio) >= 0 ? ' más' : ' menos'} de lo estimado.
+                      {Number(sugerencia.horasSugeridas) > 0 && (
+                        <div className="mt-2">
+                          Sugerido: <strong>{sugerencia.horasSugeridas} h</strong>
+                          <button type="button" className="btn btn-sm btn-primary ms-2" onClick={usarSugerencia}>
+                            Usar {sugerencia.horasSugeridas} h
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {sugerencia && !sugerencia.historialSuficiente && (
+                    <p className="text-muted small">
+                      <i className="bi bi-info-circle me-1"></i>{sugerencia.mensaje}
+                    </p>
+                  )}
+                  {sugerenciaAplicada && (
+                    <p className="text-success small">
+                      <i className="bi bi-check-circle me-1"></i>Se aplicó la sugerencia del historial.
+                    </p>
+                  )}
+
                   <button type="submit" className="btn btn-primary btn-sm">
                     {estimacion ? 'Guardar cambios' : 'Cargar estimación'}
                   </button>
