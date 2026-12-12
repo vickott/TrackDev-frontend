@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { listarUsuarios, crearUsuario, actualizarUsuario, desactivarUsuario } from '../api/usuarios'
 import { listarPerfiles } from '../api/perfiles'
+import { listarProyectos } from '../api/proyectos'
+import { listarModulos } from '../api/modulos'
+import { listarTareas } from '../api/tareas'
+import { useConfirmacion } from '../components/Confirmacion'
 import { plata } from '../utils/formato'
 
 const formVacio = {
@@ -14,6 +18,7 @@ const formVacio = {
 
 function Usuarios() {
   const [usuarios, setUsuarios] = useState([])
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
   const [perfiles, setPerfiles] = useState([])
   const [form, setForm] = useState(formVacio)
   const [editandoId, setEditandoId] = useState(null)
@@ -99,9 +104,50 @@ function Usuarios() {
     setMostrarFormulario(false)
   }
 
+  // Tareas sin terminar asignadas al operador, en proyectos abiertos
+  async function buscarTareasAsignadas(usuarioId) {
+    try {
+      const proyectos = (await listarProyectos()).filter((p) => p.estado === 'PLANIFICADO' || p.estado === 'EN_CURSO')
+      const resultado = []
+      for (const p of proyectos) {
+        const modulos = await listarModulos(p.id)
+        for (const m of modulos) {
+          const tareas = await listarTareas(m.id)
+          tareas
+            .filter((t) => t.asignadoA?.id === usuarioId && t.estado !== 'FINALIZADA')
+            .forEach((t) => resultado.push({ id: t.id, nombre: t.nombre, proyecto: p.nombre }))
+        }
+      }
+      return resultado
+    } catch {
+      return []
+    }
+  }
+
   async function desactivar(usuario) {
-    if (!window.confirm(`¿Desactivar a ${usuario.nombre} ${usuario.apellido}?`)) return
     setError('')
+    const asignadas = usuario.rol === 'OPERADOR' ? await buscarTareasAsignadas(usuario.id) : []
+    const seguir = await confirmar({
+      titulo: 'Desactivar usuario',
+      mensaje: (
+        <>
+          {asignadas.length > 0 && (
+            <div className="mb-3">
+              <p className="fw-semibold text-danger mb-1">
+                Tiene {asignadas.length} {asignadas.length === 1 ? 'tarea asignada' : 'tareas asignadas'} sin terminar:
+              </p>
+              <ul className="mb-1">
+                {asignadas.map((t) => <li key={t.id}>{t.nombre} <span className="text-muted small">({t.proyecto})</span></li>)}
+              </ul>
+              <p className="small text-muted mb-0">Conviene reasignarlas a otro operador: un usuario desactivado no puede cargar horas.</p>
+            </div>
+          )}
+          <p className="mb-0">¿Desactivar a <strong>{usuario.nombre} {usuario.apellido}</strong>?</p>
+        </>
+      ),
+      textoAceptar: 'Sí, desactivar',
+    })
+    if (!seguir) return
     try {
       await desactivarUsuario(usuario.id)
       cargarUsuarios()
@@ -112,6 +158,8 @@ function Usuarios() {
 
   return (
     <div>
+      {ventanaConfirmacion}
+
       {!mostrarFormulario && (
         <div className="d-flex justify-content-end mb-3">
           <button className="btn btn-primary" onClick={nuevoUsuario}>

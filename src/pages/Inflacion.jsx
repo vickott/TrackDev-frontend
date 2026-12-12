@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listarIndices, crearIndice, actualizarIndice, eliminarIndice } from '../api/inflacion'
+import { useConfirmacion } from '../components/Confirmacion'
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 
@@ -8,6 +9,7 @@ const formVacio = { anio: hoy.getFullYear(), mes: hoy.getMonth() + 1, porcentaje
 
 function Inflacion() {
   const [indices, setIndices] = useState([])
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
   const [form, setForm] = useState(formVacio)
   const [editandoId, setEditandoId] = useState(null)
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
@@ -69,7 +71,17 @@ function Inflacion() {
   }
 
   async function eliminar(indice) {
-    if (!window.confirm(`¿Eliminar el índice de ${MESES[indice.mes - 1]} ${indice.anio}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Eliminar índice',
+      mensaje: (
+        <>
+          <p>¿Eliminar el índice de <strong>{MESES[indice.mes - 1]} {indice.anio}</strong>?</p>
+          <p className="small text-muted mb-0">La rentabilidad ajustada de los proyectos va a calcular ese mes como 0%.</p>
+        </>
+      ),
+      textoAceptar: 'Sí, eliminar',
+    })
+    if (!seguir) return
     setError('')
     try {
       await eliminarIndice(indice.id)
@@ -81,6 +93,8 @@ function Inflacion() {
 
   return (
     <div>
+      {ventanaConfirmacion}
+
       <h2 className="mb-1">Inflación</h2>
       <p className="text-muted mb-4">
         Índices mensuales que se usan para calcular la rentabilidad ajustada de cada proyecto.

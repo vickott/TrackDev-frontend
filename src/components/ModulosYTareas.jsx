@@ -3,8 +3,10 @@ import { listarModulos, crearModulo, actualizarModulo, eliminarModulo } from '..
 import { listarTareas, crearTarea, actualizarTarea, eliminarTarea } from '../api/tareas'
 import { listarUsuarios } from '../api/usuarios'
 import { obtenerEstimacion } from '../api/estimaciones'
+import { listarRegistrosPorTarea } from '../api/registros'
 import { plata } from '../utils/formato'
 import EstimacionTarea from './EstimacionTarea'
+import { useConfirmacion } from './Confirmacion'
 
 const ESTADOS_TAREA = ['PENDIENTE', 'EN_CURSO', 'FINALIZADA']
 const COLOR_ESTADO_TAREA = {
@@ -15,8 +17,9 @@ const COLOR_ESTADO_TAREA = {
 const formModuloVacio = { nombre: '', descripcion: '' }
 const formTareaVacio = { nombre: '', descripcion: '', estado: 'PENDIENTE', usuarioAsignadoId: '' }
 
-function ModulosYTareas({ proyectoId }) {
+function ModulosYTareas({ proyectoId, soloLectura }) {
   const [modulos, setModulos] = useState([])
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
   const [tareasPorModulo, setTareasPorModulo] = useState({}) // { idDelModulo: [tareas] }
   const [estimaciones, setEstimaciones] = useState({}) // { idDeLaTarea: estimación o null }
   const [operadores, setOperadores] = useState([])
@@ -94,7 +97,12 @@ function ModulosYTareas({ proyectoId }) {
   }
 
   async function borrarModulo(modulo) {
-    if (!window.confirm(`¿Eliminar el módulo ${modulo.nombre}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Eliminar módulo',
+      mensaje: <>¿Eliminar el módulo <strong>{modulo.nombre}</strong>?</>,
+      textoAceptar: 'Sí, eliminar',
+    })
+    if (!seguir) return
     setError('')
     try {
       await eliminarModulo(modulo.id)
@@ -131,6 +139,25 @@ function ModulosYTareas({ proyectoId }) {
   async function guardarTarea(e) {
     e.preventDefault()
     setError('')
+
+    // Finalizar una tarea sin horas cargadas arruina el historial de la sugerencia: se pide confirmación
+    const original = (tareasPorModulo[moduloDeLaTarea] || []).find((t) => t.id === editandoTareaId)
+    if (original && original.estado !== 'FINALIZADA' && formTarea.estado === 'FINALIZADA') {
+      const registros = await listarRegistrosPorTarea(editandoTareaId).catch(() => [])
+      if (registros.length === 0) {
+        const seguir = await confirmar({
+          titulo: 'Finalizar tarea',
+          mensaje: (
+            <>
+              <p className="fw-semibold text-danger">Esta tarea no tiene horas cargadas.</p>
+              <p className="mb-0">Si se finaliza así, va a contar como un desvío del -100% en el historial que usa la sugerencia de estimación. ¿Finalizarla igual?</p>
+            </>
+          ),
+          textoAceptar: 'Sí, finalizar',
+        })
+        if (!seguir) return
+      }
+    }
     const datos = {
       moduloId: moduloDeLaTarea,
       nombre: formTarea.nombre.trim(),
@@ -153,7 +180,12 @@ function ModulosYTareas({ proyectoId }) {
   }
 
   async function borrarTarea(tarea) {
-    if (!window.confirm(`¿Eliminar la tarea ${tarea.nombre}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Eliminar tarea',
+      mensaje: <>¿Eliminar la tarea <strong>{tarea.nombre}</strong>?</>,
+      textoAceptar: 'Sí, eliminar',
+    })
+    if (!seguir) return
     setError('')
     try {
       await eliminarTarea(tarea.id)
@@ -165,10 +197,13 @@ function ModulosYTareas({ proyectoId }) {
 
   return (
     <div>
+      {ventanaConfirmacion}
       {error && <div className="alert alert-danger">{error}</div>}
 
       {modulos.length === 0 && (
-        <p className="text-muted">Este proyecto todavía no tiene módulos. Creá el primero abajo.</p>
+        <p className="text-muted">
+          {soloLectura ? 'Este proyecto no tiene módulos.' : 'Este proyecto todavía no tiene módulos. Creá el primero abajo.'}
+        </p>
       )}
 
       {modulos.map((m) => (
@@ -179,13 +214,22 @@ function ModulosYTareas({ proyectoId }) {
               <strong>{m.nombre}</strong>
               {m.descripcion && <span className="text-muted small ms-2">{m.descripcion}</span>}
             </div>
-            <div className="text-nowrap">
-              <button className="btn btn-sm btn-primary" onClick={() => abrirNuevaTarea(m.id)}>
-                <i className="bi bi-plus-lg me-1"></i>Tarea
-              </button>
-              <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editarModulo(m)}>Editar</button>
-              <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => borrarModulo(m)}>Eliminar</button>
-            </div>
+            {!soloLectura && (
+              <div className="text-nowrap">
+                <button className="btn btn-sm btn-primary" onClick={() => abrirNuevaTarea(m.id)}>
+                  <i className="bi bi-plus-lg me-1"></i>Tarea
+                </button>
+                <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editarModulo(m)}>Editar</button>
+                {/* Un módulo con tareas no se puede borrar (el back lo rechaza) */}
+                {(tareasPorModulo[m.id] || []).length > 0 ? (
+                  <span title="No se puede eliminar: el módulo tiene tareas">
+                    <button className="btn btn-sm btn-outline-secondary ms-2" disabled>Eliminar</button>
+                  </span>
+                ) : (
+                  <button className="btn btn-sm btn-outline-secondary ms-2" onClick={() => borrarModulo(m)}>Eliminar</button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="card-body">
@@ -204,7 +248,8 @@ function ModulosYTareas({ proyectoId }) {
                   <div className="col-md-2">
                     <label className="form-label small">Estado</label>
                     <select className="form-select form-select-sm" value={formTarea.estado} onChange={(e) => setFormTarea({ ...formTarea, estado: e.target.value })}>
-                      {ESTADOS_TAREA.map((estado) => (
+                      {/* Una tarea nueva no puede nacer finalizada */}
+                      {ESTADOS_TAREA.filter((estado) => editandoTareaId || estado !== 'FINALIZADA').map((estado) => (
                         <option key={estado} value={estado}>{estado}</option>
                       ))}
                     </select>
@@ -260,8 +305,19 @@ function ModulosYTareas({ proyectoId }) {
                         <button className="btn btn-sm btn-outline-dark" onClick={() => setTareaDetalle(t)}>
                           <i className="bi bi-search me-1"></i>Detalle
                         </button>
-                        <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editarTarea(m.id, t)}>Editar</button>
-                        <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => borrarTarea(t)}>Eliminar</button>
+                        {!soloLectura && (
+                          <>
+                            <button className="btn btn-sm btn-outline-primary ms-2" onClick={() => editarTarea(m.id, t)}>Editar</button>
+                            {/* Con estimación (y por lo tanto con posibles horas) el back no deja borrarla */}
+                            {estimaciones[t.id] ? (
+                              <span title="No se puede eliminar: la tarea ya tiene estimación u horas cargadas">
+                                <button className="btn btn-sm btn-outline-secondary ms-2" disabled>Eliminar</button>
+                              </span>
+                            ) : (
+                              <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => borrarTarea(t)}>Eliminar</button>
+                            )}
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -270,36 +326,38 @@ function ModulosYTareas({ proyectoId }) {
             )}
 
             {tareaDetalle && tareaDetalle.modulo?.id === m.id && (
-              <EstimacionTarea tarea={tareaDetalle} onCerrar={() => setTareaDetalle(null)} onCambio={cargarTodo} />
+              <EstimacionTarea tarea={tareaDetalle} soloLectura={soloLectura} onCerrar={() => setTareaDetalle(null)} onCambio={cargarTodo} />
             )}
           </div>
         </div>
       ))}
 
-      {/* Crear o editar módulo */}
-      <div className="card mt-4">
-        <div className="card-body">
-          <h6 className="card-title">{editandoModuloId ? 'Editar módulo' : 'Nuevo módulo'}</h6>
-          <form onSubmit={guardarModulo}>
-            <div className="row g-2 align-items-end">
-              <div className="col-md-4">
-                <label className="form-label small">Nombre *</label>
-                <input className="form-control" value={formModulo.nombre} onChange={(e) => setFormModulo({ ...formModulo, nombre: e.target.value })} required />
+      {/* Crear o editar módulo (no se muestra si el proyecto está cerrado) */}
+      {!soloLectura && (
+        <div className="card mt-4">
+          <div className="card-body">
+            <h6 className="card-title">{editandoModuloId ? 'Editar módulo' : 'Nuevo módulo'}</h6>
+            <form onSubmit={guardarModulo}>
+              <div className="row g-2 align-items-end">
+                <div className="col-md-4">
+                  <label className="form-label small">Nombre *</label>
+                  <input className="form-control" value={formModulo.nombre} onChange={(e) => setFormModulo({ ...formModulo, nombre: e.target.value })} required />
+                </div>
+                <div className="col-md-5">
+                  <label className="form-label small">Descripción</label>
+                  <input className="form-control" value={formModulo.descripcion} onChange={(e) => setFormModulo({ ...formModulo, descripcion: e.target.value })} />
+                </div>
+                <div className="col-md-3 d-flex gap-2">
+                  <button type="submit" className="btn btn-primary">{editandoModuloId ? 'Guardar' : 'Crear módulo'}</button>
+                  {editandoModuloId && (
+                    <button type="button" className="btn btn-secondary" onClick={() => { setEditandoModuloId(null); setFormModulo(formModuloVacio) }}>Cancelar</button>
+                  )}
+                </div>
               </div>
-              <div className="col-md-5">
-                <label className="form-label small">Descripción</label>
-                <input className="form-control" value={formModulo.descripcion} onChange={(e) => setFormModulo({ ...formModulo, descripcion: e.target.value })} />
-              </div>
-              <div className="col-md-3 d-flex gap-2">
-                <button type="submit" className="btn btn-primary">{editandoModuloId ? 'Guardar' : 'Crear módulo'}</button>
-                {editandoModuloId && (
-                  <button type="button" className="btn btn-secondary" onClick={() => { setEditandoModuloId(null); setFormModulo(formModuloVacio) }}>Cancelar</button>
-                )}
-              </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { listarClientes, crearCliente, actualizarCliente, desactivarCliente, reactivarCliente } from '../api/clientes'
+import { listarProyectos } from '../api/proyectos'
+import { useConfirmacion } from '../components/Confirmacion'
 
 const formVacio = {
   razonSocial: '',
@@ -17,6 +19,7 @@ function Clientes() {
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
 
   function cargarClientes() {
     listarClientes()
@@ -78,8 +81,36 @@ function Clientes() {
   }
 
   async function desactivar(cliente) {
-    if (!window.confirm(`¿Desactivar a ${cliente.razonSocial}?`)) return
     setError('')
+    // Proyectos del cliente que siguen abiertos: si se desactiva, ya no se van a poder editar
+    let activos = []
+    try {
+      const proyectos = await listarProyectos()
+      activos = proyectos.filter((p) => p.cliente?.id === cliente.id && (p.estado === 'PLANIFICADO' || p.estado === 'EN_CURSO'))
+    } catch {
+      activos = []
+    }
+    const seguir = await confirmar({
+      titulo: 'Desactivar cliente',
+      mensaje: (
+        <>
+          {activos.length > 0 && (
+            <div className="mb-3">
+              <p className="fw-semibold text-danger mb-1">
+                Tiene {activos.length} {activos.length === 1 ? 'proyecto activo' : 'proyectos activos'}:
+              </p>
+              <ul className="mb-1">
+                {activos.map((p) => <li key={p.id}>{p.nombre}</li>)}
+              </ul>
+              <p className="small text-muted mb-0">Mientras el cliente esté desactivado, esos proyectos no se van a poder editar.</p>
+            </div>
+          )}
+          <p className="mb-0">¿Desactivar a <strong>{cliente.razonSocial}</strong>?</p>
+        </>
+      ),
+      textoAceptar: 'Sí, desactivar',
+    })
+    if (!seguir) return
     try {
       await desactivarCliente(cliente.id)
       cargarClientes()
@@ -89,7 +120,13 @@ function Clientes() {
   }
 
   async function reactivar(cliente) {
-    if (!window.confirm(`¿Reactivar a ${cliente.razonSocial}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Reactivar cliente',
+      mensaje: <>¿Reactivar a <strong>{cliente.razonSocial}</strong>?</>,
+      textoAceptar: 'Reactivar',
+      tipo: 'normal',
+    })
+    if (!seguir) return
     setError('')
     try {
       await reactivarCliente(cliente.id)
@@ -101,6 +138,8 @@ function Clientes() {
 
   return (
     <div>
+      {ventanaConfirmacion}
+
       <div className="d-flex justify-content-between align-items-center mb-4">
         <h2 className="mb-0">Clientes</h2>
         {!mostrarFormulario && (
