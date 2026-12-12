@@ -5,6 +5,7 @@ import Proyectos from './pages/Proyectos'
 import ProyectoDetalle from './pages/ProyectoDetalle'
 import Clientes from './pages/Clientes'
 import Equipo from './pages/Equipo'
+import Inflacion from './pages/Inflacion'
 import MisHoras from './pages/MisHoras'
 import RutaProtegida from './components/RutaProtegida'
 
@@ -19,6 +20,7 @@ function App() {
         <Route path="/proyectos/:id" element={<RutaProtegida soloAdmin><ProyectoDetalle /></RutaProtegida>} />
         <Route path="/clientes" element={<RutaProtegida soloAdmin><Clientes /></RutaProtegida>} />
         <Route path="/equipo" element={<RutaProtegida soloAdmin><Equipo /></RutaProtegida>} />
+        <Route path="/inflacion" element={<RutaProtegida soloAdmin><Inflacion /></RutaProtegida>} />
       </Routes>
     </BrowserRouter>
   )

@@ -18,3 +18,8 @@ export async function actualizarEstimacion(tareaId, estimacion) {
 export async function eliminarEstimacion(tareaId) {
   await api.delete(`/tareas/${tareaId}/estimacion`)
 }
+
+export async function obtenerSugerencia(perfilId, horas) {
+  const respuesta = await api.get('/estimaciones/sugerencia', { params: { perfilId, horas } })
+  return respuesta.data
+}

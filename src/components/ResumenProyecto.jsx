@@ -3,13 +3,16 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid, Responsive
 import { obtenerRentabilidad, obtenerDesvioProyecto } from '../api/reportes'
 import { plata, porcentaje, colorSigno } from '../utils/formato'
 
-function Indicador({ titulo, valor, claseColor = '' }) {
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+
+function Indicador({ titulo, valor, claseColor = '', detalle }) {
   return (
     <div className="col-md-3">
       <div className="card text-center h-100">
         <div className="card-body">
           <div className="text-muted small text-uppercase">{titulo}</div>
           <div className={`fs-4 fw-bold ${claseColor}`}>{valor}</div>
+          {detalle && <div className="text-muted small">{detalle}</div>}
         </div>
       </div>
     </div>
@@ -22,6 +25,12 @@ function plataCorta(valor) {
   if (Math.abs(n) >= 1000000) return `$${(n / 1000000).toLocaleString('es-AR', { maximumFractionDigits: 1 })} M`
   if (Math.abs(n) >= 1000) return `$${(n / 1000).toLocaleString('es-AR', { maximumFractionDigits: 0 })} mil`
   return `$${n}`
+}
+
+// "2026-11" o "2026-11-30" -> "Noviembre 2026"
+function nombreMes(texto) {
+  const [anio, mes] = texto.split('-')
+  return `${MESES[Number(mes) - 1]} ${anio}`
 }
 
 function ResumenProyecto({ proyectoId }) {
@@ -44,6 +53,9 @@ function ResumenProyecto({ proyectoId }) {
   const datosHoras = [{ nombre: 'Horas', Estimado: Number(rentabilidad.horasEstimadas), Real: Number(rentabilidad.horasReales) }]
   const datosCosto = [{ nombre: 'Costo', Estimado: Number(rentabilidad.costoEstimado), Real: Number(rentabilidad.costoReal) }]
 
+  const mesesFaltantes = rentabilidad.mesesSinIndiceCargado || []
+  const perdida = Number(rentabilidad.diferenciaPorInflacion)
+
   return (
     <>
       <div className="row g-3 mb-4">
@@ -51,6 +63,50 @@ function ResumenProyecto({ proyectoId }) {
         <Indicador titulo="Costo real" valor={plata(rentabilidad.costoReal)} />
         <Indicador titulo="Rentabilidad real" valor={plata(rentabilidad.rentabilidadReal)} claseColor={colorSigno(rentabilidad.rentabilidadReal)} />
         <Indicador titulo="Margen real" valor={porcentaje(rentabilidad.margenRealPorcentaje)} claseColor={colorSigno(rentabilidad.margenRealPorcentaje)} />
+      </div>
+
+      {/* Ajustado por inflación */}
+      <div className="card mb-4">
+        <div className="card-body">
+          <h6 className="card-title mb-1">
+            <i className="bi bi-graph-up-arrow me-1"></i>Ajustado por inflación
+          </h6>
+          <p className="text-muted small mb-3">
+            Los costos de cada mes se actualizan a pesos de <strong>{nombreMes(rentabilidad.mesDeCobroUtilizado)}</strong>
+            {' '}(mes de cobro: la fecha de fin real o, si el proyecto sigue abierto, el mes actual).
+          </p>
+
+          {mesesFaltantes.length > 0 && (
+            <div className="alert alert-warning py-2 small">
+              <i className="bi bi-exclamation-triangle me-1"></i>
+              Falta cargar la inflación de: {mesesFaltantes.map(nombreMes).join(', ')}. Esos meses se calcularon como 0%.
+            </div>
+          )}
+
+          <div className="row g-3">
+            <Indicador titulo="Costo ajustado" valor={plata(rentabilidad.costoRealAjustadoPorInflacion)} />
+            <Indicador
+              titulo="Rentabilidad ajustada"
+              valor={plata(rentabilidad.rentabilidadAjustadaPorInflacion)}
+              claseColor={colorSigno(rentabilidad.rentabilidadAjustadaPorInflacion)}
+            />
+            <Indicador
+              titulo="Margen ajustado"
+              valor={porcentaje(rentabilidad.margenAjustadoPorcentaje)}
+              claseColor={colorSigno(rentabilidad.margenAjustadoPorcentaje)}
+            />
+            <Indicador
+              titulo="Pérdida por inflación"
+              valor={plata(perdida)}
+              claseColor={perdida > 0 ? 'text-danger' : ''}
+              detalle={
+                rentabilidad.porcentajeGananciaPerdidaPorInflacion != null
+                  ? `${porcentaje(rentabilidad.porcentajeGananciaPerdidaPorInflacion)} de la rentabilidad`
+                  : null
+              }
+            />
+          </div>
+        </div>
       </div>
 
       <div className="row g-3 mb-4">

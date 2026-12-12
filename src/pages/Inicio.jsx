@@ -11,10 +11,29 @@ const COLOR_ESTADO_TAREA = {
   FINALIZADA: 'bg-success',
 }
 
+// Orden de las tareas dentro de cada proyecto
+const ORDEN_ESTADO = { EN_CURSO: 0, PENDIENTE: 1, FINALIZADA: 2 }
+
+// Agrupa las tareas por proyecto: [{ proyectoId, proyectoNombre, tareas: [...] }]
+function agruparPorProyecto(tareas) {
+  const grupos = new Map()
+  tareas.forEach((t) => {
+    if (!grupos.has(t.proyectoId)) {
+      grupos.set(t.proyectoId, { proyectoId: t.proyectoId, proyectoNombre: t.proyectoNombre, tareas: [] })
+    }
+    grupos.get(t.proyectoId).tareas.push(t)
+  })
+  return [...grupos.values()].map((g) => ({
+    ...g,
+    tareas: [...g.tareas].sort((a, b) => ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado]),
+  }))
+}
+
 // Tablero del operador
 function InicioOperador() {
   const [registros, setRegistros] = useState([])
   const [tareas, setTareas] = useState([])
+  const [mostrarFinalizadas, setMostrarFinalizadas] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -35,6 +54,11 @@ function InicioOperador() {
 
   // Los 5 registros más nuevos
   const ultimos = [...registros].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5)
+
+  // Tareas a mostrar, agrupadas por proyecto
+  const tareasVisibles = mostrarFinalizadas ? tareas : tareas.filter((t) => t.estado !== 'FINALIZADA')
+  const proyectos = agruparPorProyecto(tareasVisibles)
+  const cantidadFinalizadas = tareas.length - tareasPendientes
 
   // Se pueden cargar horas si la tarea tiene estimación y no está finalizada
   function puedeCargar(tarea) {
@@ -73,63 +97,93 @@ function InicioOperador() {
         </div>
       </div>
 
-      <h5 className="mb-3"><i className="bi bi-list-check me-2"></i>Mis tareas</h5>
-      <div className="card mb-4">
-        <div className="card-body">
-          <table className="table table-hover align-middle mb-0">
-            <thead>
-              <tr>
-                <th>Tarea</th>
-                <th>Proyecto · Módulo</th>
-                <th>Estado</th>
-                <th>Horas</th>
-                <th>Consumido</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {tareas.length === 0 && (
-                <tr><td colSpan="6" className="text-center text-muted">Todavía no tenés tareas asignadas</td></tr>
-              )}
-              {tareas.map((t) => (
-                <tr key={t.id}>
-                  <td className="fw-semibold">{t.nombre}</td>
-                  <td>{t.proyectoNombre} <span className="text-muted">· {t.moduloNombre}</span></td>
-                  <td><span className={`badge ${COLOR_ESTADO_TAREA[t.estado]}`}>{t.estado}</span></td>
-                  <td className="text-nowrap">{t.horasReales} / {t.horasEstimadas} h</td>
-                  <td style={{ minWidth: '120px' }}>
-                    {t.porcentajeConsumidoHoras != null ? (
-                      <div className="progress" style={{ height: '16px' }}>
-                        <div
-                          className={`progress-bar ${colorBarra(t.porcentajeConsumidoHoras)}`}
-                          style={{ width: `${Math.min(t.porcentajeConsumidoHoras, 100)}%` }}
-                        >
-                          {porcentaje(t.porcentajeConsumidoHoras)}
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="text-muted small">Sin estimación</span>
-                    )}
-                  </td>
-                  <td className="text-end">
-                    {puedeCargar(t) ? (
-                      <Link to={`/mis-horas?tarea=${t.id}`} className="btn btn-sm btn-primary text-nowrap">
-                        <i className="bi bi-clock me-1"></i>Cargar horas
-                      </Link>
-                    ) : (
-                      <button className="btn btn-sm btn-outline-secondary text-nowrap" disabled>
-                        {t.estado === 'FINALIZADA' ? 'Finalizada' : 'Sin estimación'}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <h5 className="mb-0"><i className="bi bi-list-check me-2"></i>Mis tareas</h5>
+        {cantidadFinalizadas > 0 && (
+          <div className="form-check mb-0">
+            <input
+              id="mostrarFinalizadas"
+              type="checkbox"
+              className="form-check-input"
+              checked={mostrarFinalizadas}
+              onChange={(e) => setMostrarFinalizadas(e.target.checked)}
+            />
+            <label htmlFor="mostrarFinalizadas" className="form-check-label small">
+              Mostrar finalizadas ({cantidadFinalizadas})
+            </label>
+          </div>
+        )}
       </div>
 
-      <div className="d-flex justify-content-between align-items-center mb-3">
+      {proyectos.length === 0 && (
+        <div className="card mb-4">
+          <div className="card-body text-center text-muted">
+            {tareas.length === 0 ? 'Todavía no tenés tareas asignadas' : 'No tenés tareas pendientes'}
+          </div>
+        </div>
+      )}
+
+      {proyectos.map((p) => (
+        <div key={p.proyectoId} className="card mb-3">
+          <div className="card-body">
+            <h6 className="mb-3">
+              <i className="bi bi-folder2-open me-2"></i>{p.proyectoNombre}
+              <span className="text-muted small fw-normal ms-2">
+                · {p.tareas.length} {p.tareas.length === 1 ? 'tarea' : 'tareas'}
+              </span>
+            </h6>
+              <table className="table table-hover align-middle mb-0" style={{ tableLayout: 'fixed' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '28%' }}>Tarea</th>
+                  <th style={{ width: '20%' }}>Módulo</th>
+                  <th style={{ width: '12%' }}>Estado</th>
+                  <th style={{ width: '10%' }}>Horas</th>
+                  <th style={{ width: '17%' }}>Consumido</th>
+                  <th style={{ width: '13%' }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.tareas.map((t) => (
+                  <tr key={t.id}>
+                    <td className="fw-semibold">{t.nombre}</td>
+                    <td className="text-muted">{t.moduloNombre}</td>
+                    <td><span className={`badge ${COLOR_ESTADO_TAREA[t.estado]}`}>{t.estado}</span></td>
+                    <td className="text-nowrap">{t.horasReales} / {t.horasEstimadas} h</td>
+                    <td style={{ minWidth: '120px' }}>
+                      {t.porcentajeConsumidoHoras != null ? (
+                        <div className="progress" style={{ height: '16px' }}>
+                          <div
+                            className={`progress-bar ${colorBarra(t.porcentajeConsumidoHoras)}`}
+                            style={{ width: `${Math.min(t.porcentajeConsumidoHoras, 100)}%` }}
+                          >
+                            {porcentaje(t.porcentajeConsumidoHoras)}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-muted small">Sin estimación</span>
+                      )}
+                    </td>
+                    <td className="text-end">
+                      {puedeCargar(t) ? (
+                        <Link to={`/mis-horas?tarea=${t.id}`} className="btn btn-sm btn-primary text-nowrap">
+                          <i className="bi bi-clock me-1"></i>Cargar horas
+                        </Link>
+                      ) : (
+                        <button className="btn btn-sm btn-outline-secondary text-nowrap" disabled>
+                          {t.estado === 'FINALIZADA' ? 'Finalizada' : 'Sin estimación'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+
+      <div className="d-flex justify-content-between align-items-center mb-3 mt-4">
         <h5 className="mb-0"><i className="bi bi-clock-history me-2"></i>Tus últimos registros</h5>
         <Link to="/mis-horas" className="small">Ver todos <i className="bi bi-arrow-right"></i></Link>
       </div>
