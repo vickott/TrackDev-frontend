@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listarProyectos, crearProyecto, actualizarProyecto, cancelarProyecto, reactivarProyecto } from '../api/proyectos'
 import { listarClientes } from '../api/clientes'
+import { listarModulos } from '../api/modulos'
+import { listarTareas } from '../api/tareas'
+import { useConfirmacion } from '../components/Confirmacion'
 import { plata } from '../utils/formato'
 
 const formVacio = {
@@ -59,6 +62,7 @@ function Proyectos() {
   const [error, setError] = useState('')
   const [filtro, setFiltro] = useState('ACTIVOS')
   const navigate = useNavigate()
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
 
   // Lee el "?cliente=1" de la dirección (si vinimos desde Clientes)
   const [parametros, setParametros] = useSearchParams()
@@ -99,9 +103,35 @@ function Proyectos() {
         setError('La fecha de fin real no puede ser posterior a hoy')
         return
       }
-      if (!window.confirm('Un proyecto FINALIZADO ya no se puede editar. ¿Guardar igual?')) return
+      // Si al proyecto le quedan tareas sin terminar, se avisa cuántas
+      const pendientes = editandoId ? await contarTareasSinFinalizar(editandoId) : 0
+      const seguir = await confirmar({
+        titulo: 'Finalizar proyecto',
+        mensaje: (
+          <>
+            {pendientes > 0 && (
+              <p className="fw-semibold text-danger">
+                Tiene {pendientes} {pendientes === 1 ? 'tarea' : 'tareas'} sin finalizar.
+              </p>
+            )}
+            <p className="mb-0">Un proyecto FINALIZADO ya no se puede editar. ¿Guardar igual?</p>
+          </>
+        ),
+        textoAceptar: 'Sí, finalizar',
+      })
+      if (!seguir) return
     }
 
+        // Elegir CANCELADO en el formulario es lo mismo que el botón "Cancelar proyecto": también se confirma
+    if (editandoId && form.estado === 'CANCELADO') {
+      const seguir = await confirmar({
+        titulo: 'Cancelar proyecto',
+        mensaje: <>¿Cancelar el proyecto <strong>{form.nombre}</strong>? Va a dejar de admitir cambios y cargas de horas.</>,
+        textoAceptar: 'Sí, cancelar',
+      })
+      if (!seguir) return
+    }
+    
     // Convertimos los datos al formato que espera el back
     const datos = {
       nombre: form.nombre.trim(),
@@ -124,6 +154,17 @@ function Proyectos() {
       cargarProyectos()
     } catch (err) {
       setError(err.response?.data?.message || 'No se pudo guardar el proyecto')
+    }
+  }
+
+  // Cuenta las tareas del proyecto que todavía no están FINALIZADAS
+  async function contarTareasSinFinalizar(proyectoId) {
+    try {
+      const modulos = await listarModulos(proyectoId)
+      const listas = await Promise.all(modulos.map((m) => listarTareas(m.id)))
+      return listas.flat().filter((t) => t.estado !== 'FINALIZADA').length
+    } catch {
+      return 0
     }
   }
 
@@ -157,7 +198,12 @@ function Proyectos() {
   }
 
   async function cancelar(proyecto) {
-    if (!window.confirm(`¿Cancelar el proyecto ${proyecto.nombre}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Cancelar proyecto',
+      mensaje: <>¿Cancelar el proyecto <strong>{proyecto.nombre}</strong>? Va a dejar de admitir cambios y cargas de horas.</>,
+      textoAceptar: 'Sí, cancelar',
+    })
+    if (!seguir) return
     setError('')
     try {
       await cancelarProyecto(proyecto.id)
@@ -168,7 +214,13 @@ function Proyectos() {
   }
 
   async function reactivar(proyecto) {
-    if (!window.confirm(`¿Reactivar el proyecto ${proyecto.nombre}? Va a quedar EN CURSO.`)) return
+    const seguir = await confirmar({
+      titulo: 'Reactivar proyecto',
+      mensaje: <>¿Reactivar el proyecto <strong>{proyecto.nombre}</strong>? Va a quedar EN CURSO.</>,
+      textoAceptar: 'Reactivar',
+      tipo: 'normal',
+    })
+    if (!seguir) return
     setError('')
     try {
       await reactivarProyecto(proyecto.id)
@@ -187,6 +239,8 @@ function Proyectos() {
 
   return (
     <div>
+      {ventanaConfirmacion}
+
       <div className="d-flex justify-content-between align-items-center mb-4">
         <h2 className="mb-0">Proyectos</h2>
         {!mostrarFormulario && (
@@ -233,7 +287,8 @@ function Proyectos() {
                 <div className="col-md-3">
                   <label htmlFor="estado" className="form-label">Estado</label>
                   <select id="estado" name="estado" className="form-select" value={form.estado} onChange={manejarCambio}>
-                    {ESTADOS.map((estado) => (
+                    {/* Un proyecto nuevo solo puede arrancar PLANIFICADO o EN_CURSO */}
+                    {ESTADOS.filter((estado) => editandoId || estado === 'PLANIFICADO' || estado === 'EN_CURSO').map((estado) => (
                       <option key={estado} value={estado}>{estado}</option>
                     ))}
                   </select>

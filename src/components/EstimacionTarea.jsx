@@ -4,11 +4,14 @@ import { listarPerfiles } from '../api/perfiles'
 import { listarRegistrosPorTarea } from '../api/registros'
 import { obtenerDesvioTarea } from '../api/reportes'
 import { plata, porcentaje, colorBarra } from '../utils/formato'
+import { useConfirmacion } from './Confirmacion'
 
 const formVacio = { perfilEstimadoId: '', horasEstimadas: '' }
 
-function EstimacionTarea({ tarea, onCerrar, onCambio }) {
-  const [estimacion, setEstimacion] = useState(null)
+function EstimacionTarea({ tarea, soloLectura, onCerrar, onCambio }) {
+  // undefined = todavía cargando · null = la tarea no tiene estimación
+  const [estimacion, setEstimacion] = useState(undefined)
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
   const [perfiles, setPerfiles] = useState([])
   const [form, setForm] = useState(formVacio)
   const [error, setError] = useState('')
@@ -36,7 +39,8 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
           setEstimacion(null)
           setDesvio(null)
           setForm(formVacio)
-          setEditando(true)
+          // En un proyecto cerrado no se abre el formulario
+          setEditando(!soloLectura)
         } else {
           setError('No se pudo cargar la estimación')
         }
@@ -123,7 +127,12 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
   }
 
   async function eliminar() {
-    if (!window.confirm('¿Eliminar la estimación de esta tarea?')) return
+    const seguir = await confirmar({
+      titulo: 'Eliminar estimación',
+      mensaje: <>¿Eliminar la estimación de la tarea <strong>{tarea.nombre}</strong>?</>,
+      textoAceptar: 'Sí, eliminar',
+    })
+    if (!seguir) return
     setError('')
     setExito('')
     try {
@@ -138,8 +147,13 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
   // Mientras no haya horas cargadas, el desvío no tiene sentido: se muestra "—"
   const sinHoras = !desvio || Number(desvio.horasReales) === 0
 
+  // La estimación se puede tocar si el proyecto está abierto y la tarea todavía no tiene horas
+  const tieneHoras = registros.length > 0
+  const puedeModificar = !soloLectura && !tieneHoras
+
   return (
     <div className="card shadow-sm mt-4 border-dark">
+      {ventanaConfirmacion}
       <div className="card-header d-flex justify-content-between align-items-center">
         <h5 className="mb-0">Tarea: {tarea.nombre}</h5>
         <button type="button" className="btn-close" aria-label="Cerrar" onClick={onCerrar}></button>
@@ -165,13 +179,29 @@ function EstimacionTarea({ tarea, onCerrar, onCambio }) {
                     Cargada por {estimacion.creadoPor?.nombre} {estimacion.creadoPor?.apellido}
                   </span>
                 </p>
-                <button type="button" className="btn btn-outline-primary btn-sm" onClick={empezarEdicion}>
-                  <i className="bi bi-pencil me-1"></i>Editar estimación
-                </button>
-                <button type="button" className="btn btn-outline-danger btn-sm ms-2" onClick={eliminar}>
-                  Eliminar
-                </button>
+                {puedeModificar ? (
+                  <>
+                    <button type="button" className="btn btn-outline-primary btn-sm" onClick={empezarEdicion}>
+                      <i className="bi bi-pencil me-1"></i>Editar estimación
+                    </button>
+                    <button type="button" className="btn btn-outline-danger btn-sm ms-2" onClick={eliminar}>
+                      Eliminar
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-muted small mb-0">
+                    <i className="bi bi-lock me-1"></i>
+                    {soloLectura
+                      ? 'El proyecto no admite cambios.'
+                      : 'No se puede modificar: la tarea ya tiene horas cargadas.'}
+                  </p>
+                )}
               </>
+            )}
+
+            {/* Sin estimación y en un proyecto cerrado: solo se informa */}
+            {estimacion === null && !editando && (
+              <p className="text-muted">Esta tarea no tiene estimación.</p>
             )}
 
             {/* Formulario: para cargar (si no hay) o editar (si se tocó "Editar") */}

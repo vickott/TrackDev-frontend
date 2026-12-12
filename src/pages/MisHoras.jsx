@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { listarTareasDisponibles, listarMisTareas } from '../api/tareas'
 import { listarMisRegistros, crearRegistro, actualizarRegistro, eliminarRegistro } from '../api/registros'
 import { plata } from '../utils/formato'
+import { useConfirmacion } from '../components/Confirmacion'
 
 // Fecha de hoy en formato AAAA-MM-DD, en hora local
 const hoy = new Date().toLocaleDateString('sv-SE')
@@ -11,11 +12,16 @@ const formVacio = { tareaId: '', fecha: hoy, horasTrabajadas: '', descripcion: '
 
 function MisHoras() {
   const [tareas, setTareas] = useState([])
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
   const [registros, setRegistros] = useState([])
   const [parametros] = useSearchParams()
   const [form, setForm] = useState({ ...formVacio, tareaId: parametros.get('tarea') || '' })
   const [editandoId, setEditandoId] = useState(null)
   const [error, setError] = useState('')
+  // Tareas donde todavía se puede cargar (y por lo tanto editar o borrar registros)
+  const [idsCargables, setIdsCargables] = useState([])
+  // Proyecto y módulo de cada una de mis tareas: { idTarea: { proyectoNombre, moduloNombre } }
+  const [infoTareas, setInfoTareas] = useState({})
 
   function cargarRegistros() {
     listarMisRegistros()
@@ -30,6 +36,10 @@ function MisHoras() {
       .then(([disponibles, mias]) => {
         const idsMias = mias.map((t) => t.id)
         setTareas(disponibles.filter((t) => idsMias.includes(t.id)))
+        setIdsCargables(disponibles.map((t) => t.id))
+        const info = {}
+        mias.forEach((t) => { info[t.id] = { proyectoNombre: t.proyectoNombre, moduloNombre: t.moduloNombre } })
+        setInfoTareas(info)
       })
       .catch(() => setError('No se pudieron cargar las tareas'))
   }, [])
@@ -77,7 +87,12 @@ function MisHoras() {
   }
 
   async function eliminar(registro) {
-    if (!window.confirm(`¿Eliminar el registro del ${registro.fecha}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Eliminar registro',
+      mensaje: <>¿Eliminar el registro del <strong>{registro.fecha}</strong> ({registro.horasTrabajadas} h en <strong>{registro.tarea?.nombre}</strong>)?</>,
+      textoAceptar: 'Sí, eliminar',
+    })
+    if (!seguir) return
     setError('')
     try {
       await eliminarRegistro(registro.id)
@@ -93,6 +108,7 @@ function MisHoras() {
 
   return (
     <div>
+      {ventanaConfirmacion}
       <h2 className="mb-4">Mis horas</h2>
 
       <div className="card shadow-sm mb-4">
@@ -164,6 +180,7 @@ function MisHoras() {
             <thead>
               <tr>
                 <th>Fecha</th>
+                <th>Proyecto</th>
                 <th>Tarea</th>
                 <th>Horas</th>
                 <th>Costo/hora</th>
@@ -174,19 +191,28 @@ function MisHoras() {
             </thead>
             <tbody>
               {registros.length === 0 && (
-                <tr><td colSpan="7" className="text-center text-muted">Todavía no cargaste horas</td></tr>
+                <tr><td colSpan="8" className="text-center text-muted">Todavía no cargaste horas</td></tr>
               )}
               {registros.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.fecha}</td>
+                  <td className="text-nowrap">{r.fecha}</td>
+                  <td>{infoTareas[r.tarea?.id]?.proyectoNombre || <span className="text-muted">—</span>}</td>
                   <td>{r.tarea?.nombre}</td>
                   <td>{r.horasTrabajadas}</td>
                   <td>{plata(r.costoHoraAplicado)}</td>
                   <td>{plata(r.costoReal)}</td>
                   <td>{r.descripcion}</td>
                   <td className="text-end text-nowrap">
-                    <button className="btn btn-sm btn-outline-primary" onClick={() => editar(r)}>Editar</button>
-                    <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => eliminar(r)}>Eliminar</button>
+                    {idsCargables.includes(r.tarea?.id) ? (
+                      <>
+                        <button className="btn btn-sm btn-outline-primary" onClick={() => editar(r)}>Editar</button>
+                        <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => eliminar(r)}>Eliminar</button>
+                      </>
+                    ) : (
+                      <span className="text-muted small" title="La tarea está finalizada o su proyecto está cerrado">
+                        <i className="bi bi-lock me-1"></i>Cerrado
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}

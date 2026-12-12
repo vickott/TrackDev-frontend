@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { listarPerfiles, crearPerfil, actualizarPerfil, desactivarPerfil } from '../api/perfiles'
 import { plata } from '../utils/formato'
+import { useConfirmacion } from '../components/Confirmacion'
 
 const formVacio = { nombre: '', costoHora: '' }
 
 function Perfiles() {
   const [perfiles, setPerfiles] = useState([])
+  const [confirmar, ventanaConfirmacion] = useConfirmacion()
   const [form, setForm] = useState(formVacio)
   const [editandoId, setEditandoId] = useState(null)
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
@@ -62,7 +64,17 @@ function Perfiles() {
   }
 
   async function desactivar(perfil) {
-    if (!window.confirm(`¿Desactivar el perfil ${perfil.nombre}?`)) return
+    const seguir = await confirmar({
+      titulo: 'Desactivar perfil',
+      mensaje: (
+        <>
+          <p>¿Desactivar el perfil <strong>{perfil.nombre}</strong>?</p>
+          <p className="small text-muted mb-0">Ya no se va a poder elegir para nuevas estimaciones ni para nuevos usuarios.</p>
+        </>
+      ),
+      textoAceptar: 'Sí, desactivar',
+    })
+    if (!seguir) return
     setError('')
     try {
       await desactivarPerfil(perfil.id)
@@ -74,6 +86,8 @@ function Perfiles() {
 
   return (
     <div>
+      {ventanaConfirmacion}
+
       {!mostrarFormulario && (
         <div className="d-flex justify-content-end mb-3">
           <button className="btn btn-primary" onClick={nuevoPerfil}>
