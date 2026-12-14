@@ -36,8 +36,9 @@ export function useConfirmacion() {
               <div>{pedido.mensaje}</div>
             </div>
             <div className="modal-footer border-0 pt-0">
-              <button type="button" className="btn btn-secondary" onClick={() => responder(false)}>Volver</button>
-              <button type="button" className={`btn ${peligro ? 'btn-danger' : 'btn-primary'}`} onClick={() => responder(true)} autoFocus>
+              {/* En acciones peligrosas el foco queda en "Volver": un Enter apurado no confirma nada */}
+              <button type="button" className="btn btn-secondary" onClick={() => responder(false)} autoFocus={peligro}>Volver</button>
+              <button type="button" className={`btn ${peligro ? 'btn-danger' : 'btn-primary'}`} onClick={() => responder(true)} autoFocus={!peligro}>
                 {pedido.textoAceptar}
               </button>
             </div>

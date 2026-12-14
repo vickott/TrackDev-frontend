@@ -33,6 +33,8 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
   const [moduloDeLaTarea, setModuloDeLaTarea] = useState(null)
   const [formTarea, setFormTarea] = useState(formTareaVacio)
   const [editandoTareaId, setEditandoTareaId] = useState(null)
+  // Nombre del operador desactivado al que estaba asignada la tarea que se edita
+  const [avisoAsignado, setAvisoAsignado] = useState('')
 
   // Tarea con el panel de detalle abierto
   const [tareaDetalle, setTareaDetalle] = useState(null)
@@ -114,6 +116,7 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
 
   // ---------- Tareas ----------
   function abrirNuevaTarea(moduloId) {
+    setAvisoAsignado('')
     setModuloDeLaTarea(moduloId)
     setEditandoTareaId(null)
     setFormTarea(formTareaVacio)
@@ -126,11 +129,16 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
       nombre: tarea.nombre,
       descripcion: tarea.descripcion || '',
       estado: tarea.estado,
-      usuarioAsignadoId: tarea.asignadoA?.id || '',
+      // Si estaba asignada a un operador desactivado, el back no la deja guardar así:
+      // se deja "Sin asignar" y se avisa debajo del desplegable
+      usuarioAsignadoId: tarea.asignadoA && operadores.some((u) => u.id === tarea.asignadoA.id) ? tarea.asignadoA.id : '',
     })
+    const asignadoInactivo = tarea.asignadoA && !operadores.some((u) => u.id === tarea.asignadoA.id)
+    setAvisoAsignado(asignadoInactivo ? `${tarea.asignadoA.nombre} ${tarea.asignadoA.apellido}` : '')
   }
 
   function cerrarFormTarea() {
+    setAvisoAsignado('')
     setModuloDeLaTarea(null)
     setEditandoTareaId(null)
     setFormTarea(formTareaVacio)
@@ -262,6 +270,11 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
                         <option key={u.id} value={u.id}>{u.nombre} {u.apellido}</option>
                       ))}
                     </select>
+                    {avisoAsignado && formTarea.usuarioAsignadoId === '' && (
+                      <div className="form-text text-danger">
+                        {avisoAsignado} está desactivado: asigná otro operador.
+                      </div>
+                    )}
                   </div>
                   <div className="col-md-2 d-flex gap-1">
                     <button type="submit" className="btn btn-sm btn-primary">{editandoTareaId ? 'Guardar' : 'Agregar'}</button>
@@ -291,9 +304,15 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
                       <td>{t.nombre}</td>
                       <td className="text-muted">{t.descripcion}</td>
                       <td>
-                        {t.asignadoA
-                          ? <><i className="bi bi-person me-1"></i>{t.asignadoA.nombre} {t.asignadoA.apellido}</>
-                          : <span className="text-muted">Sin asignar</span>}
+                        {!t.asignadoA ? (
+                          <span className="badge bg-warning text-dark">Sin asignar</span>
+                        ) : operadores.some((u) => u.id === t.asignadoA.id) ? (
+                          <><i className="bi bi-person me-1"></i>{t.asignadoA.nombre} {t.asignadoA.apellido}</>
+                        ) : (
+                          <span className="text-danger" title="El operador está desactivado: asigná la tarea a otro">
+                            <i className="bi bi-person-x me-1"></i>{t.asignadoA.nombre} {t.asignadoA.apellido} (desactivado)
+                          </span>
+                        )}
                       </td>
                       <td className="text-nowrap">
                         {estimaciones[t.id]

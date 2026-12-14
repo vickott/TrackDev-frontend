@@ -58,7 +58,7 @@ function agruparAlertas(alertas) {
   alertas.forEach((a) => {
     const clave = `${a.tipo}-${a.id}`
     if (!grupos.has(clave)) {
-      grupos.set(clave, { tipo: a.tipo, id: a.id, nombre: a.nombre, critico: false, maximo: 0, metricas: {} })
+      grupos.set(clave, { tipo: a.tipo, id: a.id, proyectoId: a.proyectoId, nombre: a.nombre, critico: false, maximo: 0, metricas: {} })
     }
     const g = grupos.get(clave)
     g.metricas[a.metrica] = { porcentaje: a.porcentajeConsumido, nivel: a.nivel }
@@ -166,8 +166,8 @@ function Dashboard() {
                       <td className="text-center"><Metrica dato={g.metricas.HORAS} /></td>
                       <td className="text-center border-start"><Metrica dato={g.metricas.COSTO} /></td>
                       <td className="text-end">
-                        {g.tipo === 'PROYECTO' && (
-                          <Link to={`/proyectos/${g.id}`} className="small text-nowrap">
+                            {g.proyectoId && (
+                          <Link to={`/proyectos/${g.proyectoId}`} className="small text-nowrap">
                             Ver proyecto <i className="bi bi-arrow-right"></i>
                           </Link>
                         )}
