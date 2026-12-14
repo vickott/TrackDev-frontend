@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { listarUsuarios, crearUsuario, actualizarUsuario, desactivarUsuario } from '../api/usuarios'
+import { listarUsuarios, crearUsuario, actualizarUsuario, desactivarUsuario, reactivarUsuario } from '../api/usuarios'
 import { listarPerfiles } from '../api/perfiles'
 import { listarProyectos } from '../api/proyectos'
 import { listarModulos } from '../api/modulos'
-import { listarTareas } from '../api/tareas'
+import { listarTareas, actualizarTarea } from '../api/tareas'
 import { useConfirmacion } from '../components/Confirmacion'
 import { plata } from '../utils/formato'
 
@@ -14,6 +14,44 @@ const formVacio = {
   password: '',
   rol: 'OPERADOR',
   perfilId: '',
+}
+
+// Clave donde se recuerdan las tareas que se le sacaron a un operador al desactivarlo
+// (queda guardado en este navegador, para ofrecer devolvérselas al reactivarlo)
+function claveTareasSacadas(usuarioId) {
+  return `trackdev_tareas_sacadas_${usuarioId}`
+}
+
+// Lista de tareas con casillas, para elegir cuáles asignarle al reactivar
+function ElegirTareas({ tareas, seleccion, propias }) {
+  const [marcadas, setMarcadas] = useState(() => new Set(seleccion))
+
+  function alternar(id) {
+    const nuevas = new Set(marcadas)
+    if (nuevas.has(id)) nuevas.delete(id)
+    else nuevas.add(id)
+    setMarcadas(nuevas)
+    // La ventana de confirmación lee la selección desde este Set
+    seleccion.clear()
+    nuevas.forEach((x) => seleccion.add(x))
+  }
+
+  return (
+    <div className="mb-3">
+      <p className="fw-semibold mb-2">Tareas sin asignar que le podés dar:</p>
+      <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
+        {tareas.map((t) => (
+          <div className="form-check" key={t.id}>
+            <input className="form-check-input" type="checkbox" id={`tarea-${t.id}`} checked={marcadas.has(t.id)} onChange={() => alternar(t.id)} />
+            <label className="form-check-label" htmlFor={`tarea-${t.id}`}>
+              {t.nombre} <span className="text-muted small">({t.proyecto})</span>
+              {propias.has(t.id) && <span className="badge bg-light text-dark ms-2">era suya</span>}
+            </label>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function Usuarios() {
@@ -104,8 +142,8 @@ function Usuarios() {
     setMostrarFormulario(false)
   }
 
-  // Tareas sin terminar asignadas al operador, en proyectos abiertos
-  async function buscarTareasAsignadas(usuarioId) {
+  // Tareas sin terminar de los proyectos abiertos que cumplan el filtro
+  async function buscarTareasAbiertas(filtro) {
     try {
       const proyectos = (await listarProyectos()).filter((p) => p.estado === 'PLANIFICADO' || p.estado === 'EN_CURSO')
       const resultado = []
@@ -114,8 +152,8 @@ function Usuarios() {
         for (const m of modulos) {
           const tareas = await listarTareas(m.id)
           tareas
-            .filter((t) => t.asignadoA?.id === usuarioId && t.estado !== 'FINALIZADA')
-            .forEach((t) => resultado.push({ id: t.id, nombre: t.nombre, proyecto: p.nombre }))
+            .filter((t) => t.estado !== 'FINALIZADA' && filtro(t))
+            .forEach((t) => resultado.push({ ...t, proyecto: p.nombre }))
         }
       }
       return resultado
@@ -126,7 +164,7 @@ function Usuarios() {
 
   async function desactivar(usuario) {
     setError('')
-    const asignadas = usuario.rol === 'OPERADOR' ? await buscarTareasAsignadas(usuario.id) : []
+    const asignadas = usuario.rol === 'OPERADOR' ? await buscarTareasAbiertas((t) => t.asignadoA?.id === usuario.id) : []
     const seguir = await confirmar({
       titulo: 'Desactivar usuario',
       mensaje: (
@@ -139,7 +177,7 @@ function Usuarios() {
               <ul className="mb-1">
                 {asignadas.map((t) => <li key={t.id}>{t.nombre} <span className="text-muted small">({t.proyecto})</span></li>)}
               </ul>
-              <p className="small text-muted mb-0">Conviene reasignarlas a otro operador: un usuario desactivado no puede cargar horas.</p>
+              <p className="small text-muted mb-0">Al desactivarlo, estas tareas van a quedar <strong>sin asignar</strong> para que se las asignes a otro operador.</p>
             </div>
           )}
           <p className="mb-0">¿Desactivar a <strong>{usuario.nombre} {usuario.apellido}</strong>?</p>
@@ -150,9 +188,77 @@ function Usuarios() {
     if (!seguir) return
     try {
       await desactivarUsuario(usuario.id)
+      // Sus tareas abiertas quedan sin asignar (un usuario desactivado no puede trabajarlas)
+      for (const t of asignadas) {
+        await actualizarTarea(t.id, {
+          moduloId: t.modulo.id,
+          nombre: t.nombre,
+          descripcion: t.descripcion,
+          estado: t.estado,
+          usuarioAsignadoId: null,
+        })
+      }
+      // Se recuerdan, para ofrecer devolvérselas si se lo reactiva
+      try {
+        localStorage.setItem(claveTareasSacadas(usuario.id), JSON.stringify(asignadas.map((t) => t.id)))
+      } catch {
+        // si el navegador no deja guardar, no pasa nada: al reactivar no se marcan solas
+      }
       cargarUsuarios()
     } catch (err) {
       setError(err.response?.data?.message || 'No se pudo desactivar el usuario')
+    }
+  }
+
+  async function reactivar(usuario) {
+    setError('')
+
+    // Si es operador: tareas sin asignar para ofrecerle, con las que eran suyas ya marcadas
+    let sinAsignar = []
+    let propias = new Set()
+    if (usuario.rol === 'OPERADOR') {
+      sinAsignar = await buscarTareasAbiertas((t) => !t.asignadoA)
+      try {
+        const guardadas = JSON.parse(localStorage.getItem(claveTareasSacadas(usuario.id)) || '[]')
+        propias = new Set(guardadas.filter((id) => sinAsignar.some((t) => t.id === id)))
+      } catch {
+        propias = new Set()
+      }
+    }
+    const seleccion = new Set(propias)
+
+    const seguir = await confirmar({
+      titulo: 'Reactivar usuario',
+      mensaje: (
+        <>
+          {sinAsignar.length > 0 && <ElegirTareas tareas={sinAsignar} seleccion={seleccion} propias={propias} />}
+          <p className="mb-0">¿Reactivar a <strong>{usuario.nombre} {usuario.apellido}</strong>? Va a poder volver a iniciar sesión.</p>
+        </>
+      ),
+      textoAceptar: 'Reactivar',
+      tipo: 'normal',
+    })
+    if (!seguir) return
+    try {
+      await reactivarUsuario(usuario.id)
+      // Le asigna las tareas marcadas
+      for (const t of sinAsignar.filter((x) => seleccion.has(x.id))) {
+        await actualizarTarea(t.id, {
+          moduloId: t.modulo.id,
+          nombre: t.nombre,
+          descripcion: t.descripcion,
+          estado: t.estado,
+          usuarioAsignadoId: usuario.id,
+        })
+      }
+      try {
+        localStorage.removeItem(claveTareasSacadas(usuario.id))
+      } catch {
+        // nada
+      }
+      cargarUsuarios()
+    } catch (err) {
+      setError(err.response?.data?.message || 'No se pudo reactivar el usuario')
     }
   }
 
@@ -271,6 +377,11 @@ function Usuarios() {
                     <button className="btn btn-sm btn-outline-primary" onClick={() => editar(u)}>Editar</button>
                     {u.activo && u.id !== usuarioActual?.id && (
                       <button className="btn btn-sm btn-outline-danger ms-2" onClick={() => desactivar(u)}>Desactivar</button>
+                    )}
+                    {!u.activo && (
+                      <button className="btn btn-sm btn-outline-success ms-2" onClick={() => reactivar(u)}>
+                        <i className="bi bi-arrow-counterclockwise me-1"></i>Reactivar
+                      </button>
                     )}
                   </td>
                 </tr>

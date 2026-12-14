@@ -18,3 +18,7 @@ export async function actualizarUsuario(id, usuario) {
 export async function desactivarUsuario(id) {
   await api.delete(`/usuarios/${id}`)
 }
+
+export async function reactivarUsuario(id) {
+  await api.patch(`/usuarios/${id}/reactivar`)
+}
