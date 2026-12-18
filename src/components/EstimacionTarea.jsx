@@ -100,7 +100,7 @@ function EstimacionTarea({ tarea, soloLectura, onCerrar, onCambio }) {
   }
 
   function usarSugerencia() {
-    setForm({ ...form, horasEstimadas: sugerencia.horasSugeridas })
+    setForm({ ...form, horasEstimadas: Math.ceil(Number(sugerencia.horasSugeridas)) })
     setSugerenciaAplicada(true)
   }
 
@@ -258,9 +258,9 @@ function EstimacionTarea({ tarea, soloLectura, onCerrar, onCambio }) {
                       {Number(sugerencia.porcentajeDesvioPromedio) >= 0 ? ' más' : ' menos'} de lo estimado.
                       {Number(sugerencia.horasSugeridas) > 0 && (
                         <div className="mt-2">
-                          Sugerido: <strong>{sugerencia.horasSugeridas} h</strong>
+                          Sugerido: <strong>{Math.ceil(Number(sugerencia.horasSugeridas))} h</strong>
                           <button type="button" className="btn btn-sm btn-primary ms-2" onClick={usarSugerencia}>
-                            Usar {sugerencia.horasSugeridas} h
+                            Usar {Math.ceil(Number(sugerencia.horasSugeridas))} h
                           </button>
                         </div>
                       )}
