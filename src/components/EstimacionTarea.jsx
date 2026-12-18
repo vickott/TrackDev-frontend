@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { obtenerEstimacion, crearEstimacion, actualizarEstimacion, eliminarEstimacion, obtenerSugerencia } from '../api/estimaciones'
 import { listarPerfiles } from '../api/perfiles'
+import { listarUsuarios } from '../api/usuarios'
 import { listarRegistrosPorTarea } from '../api/registros'
 import { obtenerDesvioTarea } from '../api/reportes'
 import { plata, porcentaje, colorBarra } from '../utils/formato'
@@ -23,6 +24,8 @@ function EstimacionTarea({ tarea, soloLectura, onCerrar, onCambio }) {
   // Sugerencia según el historial del perfil
   const [sugerencia, setSugerencia] = useState(null)
   const [sugerenciaAplicada, setSugerenciaAplicada] = useState(false)
+  // Perfil del operador asignado: si la tarea ya tiene a alguien, se estima con su perfil
+  const [perfilDelAsignado, setPerfilDelAsignado] = useState(null)
 
   function cargarEstimacion() {
     obtenerEstimacion(tarea.id)
@@ -61,7 +64,20 @@ function EstimacionTarea({ tarea, soloLectura, onCerrar, onCambio }) {
     listarPerfiles()
       .then((lista) => setPerfiles(lista.filter((p) => p.activo)))
       .catch(() => setError('No se pudieron cargar los perfiles'))
+    setPerfilDelAsignado(null)
+    if (tarea.asignadoA) {
+      listarUsuarios()
+        .then((lista) => setPerfilDelAsignado(lista.find((u) => u.id === tarea.asignadoA.id)?.perfil || null))
+        .catch(() => setPerfilDelAsignado(null))
+    }
   }, [tarea.id])
+
+  // Con la tarea asignada, el perfil de la estimación queda fijo en el del operador
+  useEffect(() => {
+    if (editando && perfilDelAsignado && String(form.perfilEstimadoId) !== String(perfilDelAsignado.id)) {
+      setForm((f) => ({ ...f, perfilEstimadoId: perfilDelAsignado.id }))
+    }
+  }, [editando, perfilDelAsignado, form.perfilEstimadoId])
 
   // Pide la sugerencia cuando cambian el perfil o las horas (espera un poco mientras se escribe)
   useEffect(() => {
@@ -211,12 +227,22 @@ function EstimacionTarea({ tarea, soloLectura, onCerrar, onCambio }) {
                 <form onSubmit={manejarSubmit}>
                   <div className="mb-2">
                     <label htmlFor="perfilEstimadoId" className="form-label">Perfil *</label>
-                    <select id="perfilEstimadoId" name="perfilEstimadoId" className="form-select" value={form.perfilEstimadoId} onChange={manejarCambio} required>
+                    <select id="perfilEstimadoId" name="perfilEstimadoId" className="form-select" value={form.perfilEstimadoId} onChange={manejarCambio} required disabled={!!perfilDelAsignado}>
                       <option value="">-- Elegí un perfil --</option>
                       {perfiles.map((p) => (
                         <option key={p.id} value={p.id}>{p.nombre} ({plata(p.costoHora)}/h)</option>
                       ))}
+                      {/* Si el perfil del asignado está desactivado, igual se muestra */}
+                      {perfilDelAsignado && !perfiles.some((p) => p.id === perfilDelAsignado.id) && (
+                        <option value={perfilDelAsignado.id}>{perfilDelAsignado.nombre} (inactivo)</option>
+                      )}
                     </select>
+                    {perfilDelAsignado && (
+                      <div className="form-text">
+                        <i className="bi bi-lock me-1"></i>
+                        Asignada a {tarea.asignadoA.nombre} {tarea.asignadoA.apellido}: se estima con su perfil.
+                      </div>
+                    )}
                   </div>
                   <div className="mb-3">
                     <label htmlFor="horasEstimadas" className="form-label">Horas estimadas *</label>

@@ -203,6 +203,13 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
     }
   }
 
+  // Si la tarea que se edita tiene estimación, en "Asignada a" solo se ofrecen los operadores
+  // del perfil estimado (más el que ya la tiene asignada, para no perderlo)
+  const perfilEstimado = editandoTareaId ? estimaciones[editandoTareaId]?.perfilEstimado : null
+  const operadoresParaAsignar = perfilEstimado
+    ? operadores.filter((u) => u.perfil?.id === perfilEstimado.id || String(u.id) === String(formTarea.usuarioAsignadoId))
+    : operadores
+
   return (
     <div>
       {ventanaConfirmacion}
@@ -266,9 +273,23 @@ function ModulosYTareas({ proyectoId, soloLectura }) {
                     <label className="form-label small">Asignada a</label>
                     <select className="form-select form-select-sm" value={formTarea.usuarioAsignadoId} onChange={(e) => setFormTarea({ ...formTarea, usuarioAsignadoId: e.target.value })}>
                       <option value="">Sin asignar</option>
-                      {operadores.map((u) => (
-                        <option key={u.id} value={u.id}>{u.nombre} {u.apellido}</option>
-                      ))}
+                      {perfilEstimado ? (
+                        // El aviso del perfil va dentro del desplegable, así no se corre el formulario
+                        <optgroup label={operadoresParaAsignar.length > 0
+                          ? `Perfil estimado: ${perfilEstimado.nombre}`
+                          : `Perfil estimado: ${perfilEstimado.nombre} (sin operadores activos)`}>
+                          {operadoresParaAsignar.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.nombre} {u.apellido}
+                              {u.perfil?.id !== perfilEstimado.id ? ' (otro perfil)' : ''}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : (
+                        operadoresParaAsignar.map((u) => (
+                          <option key={u.id} value={u.id}>{u.nombre} {u.apellido}</option>
+                        ))
+                      )}
                     </select>
                     {avisoAsignado && formTarea.usuarioAsignadoId === '' && (
                       <div className="form-text text-danger">
