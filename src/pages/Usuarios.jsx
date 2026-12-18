@@ -4,6 +4,7 @@ import { listarPerfiles } from '../api/perfiles'
 import { listarProyectos } from '../api/proyectos'
 import { listarModulos } from '../api/modulos'
 import { listarTareas, actualizarTarea } from '../api/tareas'
+import { obtenerEstimacion } from '../api/estimaciones'
 import { useConfirmacion } from '../components/Confirmacion'
 import { plata } from '../utils/formato'
 
@@ -218,6 +219,9 @@ function Usuarios() {
     let propias = new Set()
     if (usuario.rol === 'OPERADOR') {
       sinAsignar = await buscarTareasAbiertas((t) => !t.asignadoA)
+      // Solo las que no tienen estimación o están estimadas para su perfil
+      const ests = await Promise.all(sinAsignar.map((t) => obtenerEstimacion(t.id).catch(() => null)))
+      sinAsignar = sinAsignar.filter((t, i) => !ests[i] || ests[i].perfilEstimado?.id === usuario.perfil?.id)
       try {
         const guardadas = JSON.parse(localStorage.getItem(claveTareasSacadas(usuario.id)) || '[]')
         propias = new Set(guardadas.filter((id) => sinAsignar.some((t) => t.id === id)))
